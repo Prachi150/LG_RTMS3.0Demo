@@ -46,7 +46,7 @@ export default function App() {
     <div className="min-h-screen bg-[#eef1f5]">
       {/* header */}
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1500px] items-center justify-between px-5 py-3">
+        <div className="mx-auto flex max-w-[1760px] items-center justify-between px-5 py-3">
           <div className="flex items-center gap-3">
             <div className="grid h-9 w-9 place-items-center rounded-xl bg-lg-red text-sm font-extrabold text-white">
               LG
@@ -66,7 +66,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1500px] space-y-4 px-5 py-5">
+      <main className="mx-auto max-w-[1760px] space-y-4 px-5 py-5">
         {openCategory ? (
           <CategoryDashboard
             category={openCategory}

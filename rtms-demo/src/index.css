@@ -9,15 +9,12 @@ body,
   height: 100%;
 }
 
-/* compact the whole UI ~12.5% — all rem-based spacing/text scales down */
-html {
-  font-size: 14px;
-}
-
 body {
   margin: 0;
   background: #eef1f5;
   -webkit-font-smoothing: antialiased;
+  /* scale the whole UI down ~15% (charts included) — like browser zoom 85% */
+  zoom: 0.85;
 }
 
 /* thin scrollbars to match the dense dashboard look */

@@ -1,15 +1,12 @@
 import {
   LineChart,
   Line,
-  BarChart,
-  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
   Legend,
-  Cell,
 } from "recharts";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CalendarClock } from "lucide-react";

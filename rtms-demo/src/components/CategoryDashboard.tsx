@@ -126,7 +126,7 @@ export default function CategoryDashboard({
         </div>
         <div className="ml-auto flex items-center gap-1 rounded-xl bg-slate-50 p-1">
           {tabBtn("status", <LayoutGrid className="h-4 w-4" />, "Test Status")}
-          {tabBtn("timeline", <TrendingUp className="h-4 w-4" />, "Timeline & Risk")}
+          {tabBtn("timeline", <TrendingUp className="h-4 w-4" />, "Schedule & Risk")}
         </div>
       </div>
 
