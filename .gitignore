@@ -101,3 +101,6 @@
     # Temporary folders
     tmp/
     temp/
+# Next.js static export output (root delegator + frontend)
+/out/
+/frontend/out/

@@ -1,0 +1,11 @@
+{
+  "name": "rtms-root",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Root delegator: builds the Next.js app in frontend/ and exposes its static export at ./out",
+  "scripts": {
+    "build": "cd frontend && npm install --force && npm run build && cd .. && rm -rf out && cp -r frontend/out out",
+    "export": "echo 'static export already produced by build (./out)'",
+    "start": "cd frontend && npm run start"
+  }
+}
