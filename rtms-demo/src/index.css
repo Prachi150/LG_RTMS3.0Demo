@@ -1,0 +1,34 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* compact the whole UI ~12.5% — all rem-based spacing/text scales down */
+html {
+  font-size: 14px;
+}
+
+body {
+  margin: 0;
+  background: #eef1f5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* thin scrollbars to match the dense dashboard look */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
