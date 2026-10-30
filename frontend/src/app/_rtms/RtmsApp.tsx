@@ -10,7 +10,7 @@ import RunningTests from "./RunningTests";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
-import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, fmtDateTime, knownStageSet, stageOptions, TestPlan, filterRuns, categoryOf } from "./data";
+import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, knownStageSet, stageOptions, TestPlan, filterRuns, categoryOf } from "./data";
 import { AuthRequiredError, fetchTables } from "./source";
 import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
@@ -70,7 +70,7 @@ export default function RtmsApp() {
 
   const data = load.status === "ready" ? load.data : null;
   // Dummy "test" categories stay out of every figure unless the switch is on.
-  const all = useMemo(() => (data?.plans ?? []).filter((p) => filters.includeTest || !p.testData), [data, filters.includeTest]);
+  const all = useMemo(() => data?.plans ?? [], [data]);
   const asOf = useMemo(() => data?.asOf ?? new Date(0), [data]);
   const known = useMemo(() => knownStageSet(data?.knownStages ?? { plan: [], report: [] }), [data]);
   const plans = useMemo(() => applyFilters(all, filters, asOf, known), [all, filters, asOf, known]);
@@ -108,7 +108,6 @@ export default function RtmsApp() {
               <h1 className="truncate text-lg font-bold leading-tight text-slate-900">
                 RTMS 3.0 — Test Plan &amp; Result Report Tracking
               </h1>
-              <p className="truncate text-[13px] text-slate-500">Reliability Test Management System · Senior Manager view</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -197,7 +196,6 @@ export default function RtmsApp() {
               allPlans={all}
               asOf={asOf}
               knownStages={data.knownStages}
-              includeTest={filters.includeTest}
               category={openCategory}
               supplier={filters.supplier}
               onBack={() => setOpenCategory(null)}
@@ -251,8 +249,7 @@ export default function RtmsApp() {
 
         {data && !openCategory && (
           <footer className="pb-6 pt-2 text-center text-[13px] text-slate-500">
-            IOsense {data.source === "live" ? "live data" : `snapshot as of ${fmtDateTime(asOf)}`} · {plans.length} test plans in
-            view · figures recompute live with filters
+            {plans.length} test plans in view
           </footer>
         )}
       </main>

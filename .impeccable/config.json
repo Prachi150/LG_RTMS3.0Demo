@@ -47,6 +47,15 @@
         ],
         "createdAt": "2026-10-30T07:24:01.602Z",
         "reason": "Claude: unchanged tab/chip classes from the user's original CategoryDashboard (slate on slate-50/100 neutrals)"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/app/_rtms/ui.tsx"
+        ],
+        "createdAt": "2026-10-30T13:27:58.201Z",
+        "reason": "Claude: WaitPill's slate-700 text is the non-overdue branch on a white bordered pill; bg-red-50 belongs to the other (red text) branch of the same ternary"
       }
     ]
   }

@@ -61,7 +61,9 @@ Checked against each device's Sensors Config screen on the LG server for all six
 
 The Test_Item (200) and Result_Plan (200) exports are bigger than the approval exports (50 rows each), so 170 open result reports have no approval records. They show at their last labelled stage, which overstates the wait. The dashboard shows a notice about this. Exporting Result_Plan_Approval and Test_Plan_Approval in full fixes it. The CSV export of Result_Plan also leaves out the "Approvers JSON" column (D7). Getting rows from `getRows3` instead keeps it.
 
-Result_Plan also contains test-category plans (`LG_REL_TESTINGCATEGORY2_*`, `…3_*`, `LG_MP_TESTINGCATEGORY2_*`). They are shown as "Testing Category 2/3".
+Testing categories (`TESTINGCATEGORY`, `TESTINGCATEGORY2`, `TESTINGCATEGORY3`) are real categories in IOsense and are counted like any other (IOsense on 30 Oct 2026: Testing Category 160, Testing Category 2 74, Testing Category 3 6).
+
+Category cards show how many of their plans are MP plans (`LG_MP_…`), e.g. "147 plans · 29 MP", in case IOsense lists MP plans separately from REL ones.
 
 ## Test chambers (test runs)
 

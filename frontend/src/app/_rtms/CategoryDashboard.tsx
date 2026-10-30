@@ -35,7 +35,6 @@ export default function CategoryDashboard({
   allPlans,
   asOf,
   knownStages,
-  includeTest,
   category,
   supplier,
   onBack,
@@ -44,7 +43,6 @@ export default function CategoryDashboard({
   allPlans: TestPlan[];
   asOf: Date;
   knownStages: Dataset["knownStages"];
-  includeTest: boolean;
   category: string;
   supplier: Filters["supplier"];
   onBack: () => void;
@@ -64,10 +62,10 @@ export default function CategoryDashboard({
   const known = useMemo(() => knownStageSet(knownStages), [knownStages]);
   const plans = useMemo(
     () =>
-      applyFilters(inCategory, { category, supplier: supplierF, stage: stageF, range, includeTest }, asOf, known).sort(
+      applyFilters(inCategory, { category, supplier: supplierF, stage: stageF, range }, asOf, known).sort(
         (a, b) => (b.waitingDays ?? -1) - (a.waitingDays ?? -1)
       ),
-    [inCategory, category, supplierF, stageF, range, includeTest, asOf, known]
+    [inCategory, category, supplierF, stageF, range, asOf, known]
   );
   const table = usePaged(plans, 10);
 
@@ -104,7 +102,7 @@ export default function CategoryDashboard({
         </button>
         <div>
           <h2 className="text-xl font-bold text-slate-900">{category}</h2>
-          <p className="text-[13px] text-slate-500">Category manager view · {plans.length} test plans</p>
+          <p className="text-[13px] text-slate-500">{plans.length} test plans</p>
         </div>
       </div>
 
@@ -137,7 +135,7 @@ export default function CategoryDashboard({
         <TimelineRiskTab plans={plans} asOf={asOf} range={range} onOpen={onOpen} focus={riskFocus} focusNonce={focusNonce} />
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <Card title={`${category} — all test plans`} subtitle="Longest waiting first · click a plan for its full lifecycle" className="xl:col-span-2">
+          <Card title={`${category} — all test plans`} className="xl:col-span-2">
             <div className="-mx-1 overflow-x-auto">
               <table className="w-full min-w-[760px] table-fixed text-left text-[13px]">
                 <colgroup>

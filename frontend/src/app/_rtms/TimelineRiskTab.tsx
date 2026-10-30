@@ -53,7 +53,7 @@ export default function TimelineRiskTab({
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <Card title="Weekly Intake" subtitle="Test plans submitted vs result reports requested, per week" className="lg:col-span-2">
+        <Card title="Weekly Intake" className="lg:col-span-2">
           <div className="min-h-[320px] flex-1">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={flow} margin={{ top: 8, right: 16, left: -14, bottom: 0 }}>
@@ -70,7 +70,7 @@ export default function TimelineRiskTab({
         </Card>
 
         <div ref={stagesRef} className={`scroll-mt-24 rounded-2xl ${glowCls("stages")}`}>
-          <Card title="Waiting by Stage" subtitle="Open sign-offs per approval stage" className="h-full">
+          <Card title="Waiting by Stage" className="h-full">
             <ul className="space-y-3.5">
               {stagePage.rows.map((s) => (
                 <li key={`${s.kind}-${s.stage}`}>
@@ -103,7 +103,6 @@ export default function TimelineRiskTab({
         <div ref={waitingRef} className={`scroll-mt-24 rounded-2xl ${glowCls("waiting")}`}>
           <Card
             title="Longest Waiting"
-            subtitle="Open sign-offs, oldest first — time since the last approval"
             className="h-full"
             right={
               <span className="flex shrink-0 items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[13px] font-semibold text-red-700">
@@ -164,7 +163,6 @@ export default function TimelineRiskTab({
         <div ref={rejectedRef} className={`scroll-mt-24 rounded-2xl ${glowCls("rejected")}`}>
           <Card
             title="Rejected Plans"
-            subtitle="Sent back at sign-off — need resubmission"
             className="h-full"
             right={
               <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[13px] font-semibold text-slate-700">

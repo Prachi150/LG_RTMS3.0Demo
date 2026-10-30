@@ -99,7 +99,6 @@ export interface TestPlan {
   waitingSince: Date | null;
   waitingDays: number | null; // only while waiting on a sign-off or in testing
   planRowMissing: boolean;
-  testData: boolean; // dummy records created while setting IOsense up (Testing Category 2, Categorytest…)
 }
 
 export interface Dataset {
@@ -167,6 +166,7 @@ const CATEGORY_CODES: Record<string, string> = {
   WASHINGMACHINE: "Washing Machine",
   MWOMICROWAVE: "Microwave",
   WPWATERPURIFIER: "Water Purifier",
+  TESTINGCATEGORY: "Testing Category",
   TESTINGCATEGORY2: "Testing Category 2",
   TESTINGCATEGORY3: "Testing Category 3",
 };
@@ -176,11 +176,10 @@ const SHORT: Record<string, string> = {
   "Washing Machine": "Washer",
   Microwave: "MWO",
   "Water Purifier": "WP",
+  "Testing Category": "Test",
   "Testing Category 2": "Test 2",
   "Testing Category 3": "Test 3",
 };
-// Any category code containing TEST is a dummy category (TESTINGCATEGORY2, CATEGORYTEST, …).
-export const isTestCategoryCode = (planId: string) => /TEST/.test(planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1] ?? "");
 
 export function categoryOf(planId: string): string {
   const code = planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1];
@@ -458,7 +457,6 @@ export function buildDataset(set: TableSet): Dataset {
       waitingSince,
       waitingDays: waitingSince ? Math.max(0, Math.floor((asOf.getTime() - waitingSince.getTime()) / DAY_MS)) : null,
       planRowMissing: !row,
-      testData: isTestCategoryCode(id),
     });
   }
 
@@ -599,24 +597,18 @@ export interface Filters {
   supplier: string | "All";
   stage: string | "All"; // or UNRECOGNISED_STAGE
   range: DateRange;
-  includeTest: boolean;
 }
 
-export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", range: { preset: "all" }, includeTest: false };
+export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", range: { preset: "all" } };
 
-// Runs follow the category and test-data filters through their plan id.
+// Runs follow the category filter through their plan id.
 export function filterRuns(runs: TestRun[], f: Filters): TestRun[] {
-  return runs.filter((r) => {
-    if (!f.includeTest && isTestCategoryCode(r.planId)) return false;
-    if (f.category !== "All" && categoryOf(r.planId) !== f.category) return false;
-    return true;
-  });
+  return f.category === "All" ? runs : runs.filter((r) => categoryOf(r.planId) === f.category);
 }
 
 export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date, known?: Set<string>): TestPlan[] {
   const { from, to } = resolveRange(f.range, asOf);
   return plans.filter((p) => {
-    if (!f.includeTest && p.testData) return false;
     if (f.category !== "All" && p.category !== f.category) return false;
     if (f.supplier !== "All" && p.supplier !== f.supplier) return false;
     if (f.stage === UNRECOGNISED_STAGE) {
@@ -712,12 +704,13 @@ export function plansByCategory(plans: TestPlan[]) {
       category,
       short: SHORT[category] ?? category,
       total: inCat.length,
+      mp: inCat.filter((p) => p.id.startsWith("LG_MP_")).length, // MP plans; IOsense may list them apart from REL
       waiting: waiting.length,
       overdue: inCat.filter(isOverdue).length,
       onTarget: waiting.length ? Math.round(((waiting.length - inCat.filter(isOverdue).length) / waiting.length) * 100) : 100,
     };
     PHASES.forEach((ph) => (row[ph] = inCat.filter((p) => p.phase === ph).length));
-    return row as { category: string; short: string; total: number; waiting: number; overdue: number; onTarget: number } & Record<Phase, number>;
+    return row as { category: string; short: string; total: number; mp: number; waiting: number; overdue: number; onTarget: number } & Record<Phase, number>;
   });
 }
 

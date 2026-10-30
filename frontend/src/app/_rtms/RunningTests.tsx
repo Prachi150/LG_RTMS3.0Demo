@@ -30,7 +30,6 @@ export default function RunningTests({
   return (
     <Card
       title="Tests Running Now"
-      subtitle="In-progress runs across all chambers and non-chamber tests"
       right={
         <span
           className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px] font-semibold ${

@@ -27,7 +27,6 @@ interface CardDef {
   unit?: string;
   icon: React.ReactNode;
   tint: string;
-  hint: string;
 }
 
 export default function KpiCards({
@@ -46,7 +45,6 @@ export default function KpiCards({
       value: String(kpis.planApproval),
       icon: <ClipboardCheck className="h-5 w-5" />,
       tint: "text-amber-700 bg-amber-50",
-      hint: "test plan sign-off",
     },
     {
       id: "testing",
@@ -54,7 +52,6 @@ export default function KpiCards({
       value: String(kpis.testing),
       icon: <FlaskConical className="h-5 w-5" />,
       tint: "text-blue-700 bg-blue-50",
-      hint: "plan approved, results uploading",
     },
     {
       id: "reportApproval",
@@ -62,7 +59,6 @@ export default function KpiCards({
       value: String(kpis.reportApproval),
       icon: <FileCheck2 className="h-5 w-5" />,
       tint: "text-violet-700 bg-violet-50",
-      hint: "result report sign-off",
     },
     {
       id: "completed",
@@ -70,7 +66,6 @@ export default function KpiCards({
       value: String(kpis.completed),
       icon: <CheckCircle2 className="h-5 w-5" />,
       tint: "text-emerald-700 bg-emerald-50",
-      hint: "result report signed off",
     },
     {
       id: "rejected",
@@ -78,7 +73,6 @@ export default function KpiCards({
       value: String(kpis.rejected),
       icon: <XCircle className="h-5 w-5" />,
       tint: "text-slate-600 bg-slate-100",
-      hint: "sent back at sign-off",
     },
     {
       id: "overdue",
@@ -86,7 +80,6 @@ export default function KpiCards({
       value: String(kpis.overdue),
       icon: <Hourglass className="h-5 w-5" />,
       tint: "text-red-700 bg-red-50",
-      hint: "open sign-offs past target",
     },
     {
       id: "submittedThisWeek",
@@ -94,7 +87,6 @@ export default function KpiCards({
       value: String(kpis.submittedThisWeek),
       icon: <CalendarPlus className="h-5 w-5" />,
       tint: "text-slate-600 bg-slate-100",
-      hint: "last 7 days",
     },
     {
       id: "avgWait",
@@ -103,7 +95,6 @@ export default function KpiCards({
       unit: "d",
       icon: <Timer className="h-5 w-5" />,
       tint: "text-slate-600 bg-slate-100",
-      hint: "since last approval",
     },
   ];
 
@@ -124,7 +115,6 @@ export default function KpiCards({
               {c.unit && <span className="text-sm font-semibold text-slate-500">{c.unit}</span>}
             </div>
             <div className="mt-1.5 truncate text-[13px] font-semibold text-slate-700">{c.label}</div>
-            <div className="truncate text-xs text-slate-500">{c.hint}</div>
           </div>
         </button>
       ))}

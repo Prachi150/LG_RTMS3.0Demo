@@ -48,7 +48,7 @@ export default function TestStatusTab({
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <Card title="Plans by Category" subtitle="Stacked by lifecycle phase">
+        <Card title="Plans by Category">
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={byCat} margin={{ top: 6, right: 6, left: -14, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
@@ -81,7 +81,7 @@ export default function TestStatusTab({
           </ResponsiveContainer>
         </Card>
 
-        <Card title="Lifecycle Distribution" subtitle="All test plans by phase">
+        <Card title="Lifecycle Distribution">
           <ResponsiveContainer width="100%" height={260}>
             <PieChart>
               <Pie data={dist} dataKey="value" nameKey="name" innerRadius={58} outerRadius={88} paddingAngle={2} stroke="none">
@@ -95,7 +95,7 @@ export default function TestStatusTab({
           </ResponsiveContainer>
         </Card>
 
-        <Card title="Sign-off Health" subtitle={`Open sign-offs waiting ≤ ${WAIT_TARGET_DAYS} days (target to be confirmed)`}>
+        <Card title="Sign-off Health" subtitle={`Open sign-offs waiting ≤ ${WAIT_TARGET_DAYS} days`}>
           <div className="relative">
             <ResponsiveContainer width="100%" height={260}>
               <RadialBarChart innerRadius="72%" outerRadius="100%" data={gaugeData} startAngle={210} endAngle={-30}>
@@ -119,7 +119,7 @@ export default function TestStatusTab({
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
-        <Card title="Category Overview" subtitle="Click a category for its manager view" className="xl:col-span-3">
+        <Card title="Category Overview" className="xl:col-span-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {cats.rows.map((c) => (
               <button
@@ -131,6 +131,7 @@ export default function TestStatusTab({
                   <span className="truncate text-[15px] font-bold text-slate-900">{c.category}</span>
                   <span className="flex shrink-0 items-center gap-1 text-[13px] text-slate-500">
                     {c.total} {c.total === 1 ? "plan" : "plans"}
+                    {c.mp > 0 && ` · ${c.mp} MP`}
                     <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-700" />
                   </span>
                 </div>

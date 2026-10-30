@@ -1,6 +1,6 @@
 import { LayoutGrid, TrendingUp, RotateCcw, RefreshCw } from "lucide-react";
 import { DEFAULT_FILTERS, Filters, fmtDateTime } from "./data";
-import { FilterSelect, Option, Segmented, Toggle } from "./controls";
+import { FilterSelect, Option, Segmented } from "./controls";
 import DateRangePicker from "./DateRangePicker";
 
 export type Tab = "status" | "timeline";
@@ -50,12 +50,6 @@ export default function TopBar({
       />
       <FilterSelect label="Supplier" value={filters.supplier} options={suppliers} onChange={(v) => setFilters({ ...filters, supplier: v })} />
       <FilterSelect label="Stage" value={filters.stage} options={stages} onChange={(v) => setFilters({ ...filters, stage: v })} />
-      <Toggle
-        checked={filters.includeTest}
-        onChange={(includeTest) => setFilters({ ...filters, includeTest, category: "All", supplier: "All", stage: "All" })}
-      >
-        Include test data
-      </Toggle>
 
       <div className="ml-auto flex items-center gap-2">
         {dirty && (
