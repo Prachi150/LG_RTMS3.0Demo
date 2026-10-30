@@ -14,9 +14,10 @@ export const COLORS = {
 
 export const PHASE_COLOR: Record<string, string> = {
   "Plan Approval": COLORS.amber,
-  Running: COLORS.blue,
+  Testing: COLORS.blue,
   "Report Approval": COLORS.violet,
   Completed: COLORS.green,
+  Rejected: COLORS.red,
 };
 
 export function Card({
@@ -80,9 +81,10 @@ export function Chip({
 export function StatusBadge({ phase }: { phase: string }) {
   const map: Record<string, string> = {
     "Plan Approval": "bg-amber-50 text-amber-700 border-amber-200",
-    Running: "bg-blue-50 text-blue-700 border-blue-200",
+    Testing: "bg-blue-50 text-blue-700 border-blue-200",
     "Report Approval": "bg-violet-50 text-violet-700 border-violet-200",
     Completed: "bg-green-50 text-green-700 border-green-200",
+    Rejected: "bg-red-50 text-red-700 border-red-200",
   };
   return (
     <span
@@ -103,5 +105,29 @@ export function ProgressBar({ value, danger }: { value: number; danger?: boolean
         style={{ width: `${value}%` }}
       />
     </div>
+  );
+}
+
+const SHORT_CODES: Record<string, string> = {
+  ACAIRCONDITIONER: "AC",
+  REFREFRIGERATOR: "REF",
+  WASHINGMACHINE: "WM",
+  MWOMICROWAVE: "MWO",
+  WPWATERPURIFIER: "WP",
+  TESTINGCATEGORY2: "TC2",
+  TESTINGCATEGORY3: "TC3",
+};
+
+// LG_REL_REFREFRIGERATOR_778 → REF-778, LG_MP_… → MP REF-…
+export function shortId(id: string) {
+  const m = id.match(/^LG_(REL|MP)_([A-Z0-9]+)_(\d+)$/);
+  return m ? `${m[1] === "MP" ? "MP " : ""}${SHORT_CODES[m[2]] ?? m[2].slice(0, 4)}-${m[3]}` : id;
+}
+
+export function WaitText({ days, overdue }: { days: number | null; overdue: boolean }) {
+  return (
+    <span className={`text-[10px] font-semibold ${overdue ? "text-red-500" : "text-slate-400"}`}>
+      {days === null ? "—" : days < 1 ? "waiting < 1d" : `waiting ${days}d`}
+    </span>
   );
 }

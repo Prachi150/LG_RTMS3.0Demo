@@ -1,47 +1,44 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, LayoutGrid, TrendingUp, RotateCcw, ChevronDown } from "lucide-react";
+import { ArrowLeft, LayoutGrid, TrendingUp, RotateCcw } from "lucide-react";
+import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer } from "recharts";
 import {
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
-import {
-  ALL_TESTS,
+  TestPlan,
   applyFilters,
-  Category,
   computeKpis,
   Filters,
-  Purpose,
-  PURPOSES,
   phaseDistribution,
   fmtDate,
-  daysLeft,
+  options,
+  isOverdue,
+  progressOf,
 } from "./data";
-import { Card, PHASE_COLOR, ProgressBar, StatusBadge } from "./ui";
+import { Card, PHASE_COLOR, ProgressBar, StatusBadge, shortId } from "./ui";
 import KpiCards, { KpiId } from "./KpiCards";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import InsightsBar from "./InsightsBar";
 import StatusPanel from "./StatusPanel";
+import { RangeButtons, Select } from "./TopBar";
 
 const KPI_FOCUS: Partial<Record<KpiId, RiskFocus>> = {
-  overrun: "overrun",
-  completingThisWeek: "completing",
-  avgApprovalLeadHrs: "approvals",
+  overdue: "waiting",
+  avgWait: "stages",
+  rejected: "rejected",
 };
 
 export default function CategoryDashboard({
+  allPlans,
+  asOf,
   category,
-  purpose,
-  model,
+  supplier,
   onBack,
+  onOpen,
 }: {
-  category: Category;
-  purpose: Filters["purpose"];
-  model: Filters["model"];
+  allPlans: TestPlan[];
+  asOf: Date;
+  category: string;
+  supplier: Filters["supplier"];
   onBack: () => void;
+  onOpen: (p: TestPlan) => void;
 }) {
   const [tab, setTab] = useState<"status" | "timeline">("status");
   const [activeKpi, setActiveKpi] = useState<KpiId | null>(null);
@@ -49,33 +46,22 @@ export default function CategoryDashboard({
   const [focusNonce, setFocusNonce] = useState(0);
 
   // category is locked; the manager can filter within it (seeded from the overview)
-  const [modelF, setModelF] = useState<Filters["model"]>(model);
-  const [purposeF, setPurposeF] = useState<Filters["purpose"]>(purpose);
-  const [startedWithin, setStartedWithin] = useState<Filters["startedWithin"]>(0);
+  const [supplierF, setSupplierF] = useState<Filters["supplier"]>(supplier);
+  const [stageF, setStageF] = useState<Filters["stage"]>("All");
+  const [within, setWithin] = useState<Filters["submittedWithin"]>(0);
 
-  // models that actually exist in this category
-  const catModels = useMemo(
+  const inCategory = useMemo(() => allPlans.filter((p) => p.category === category), [allPlans, category]);
+  const plans = useMemo(
     () =>
-      Array.from(
-        new Set(ALL_TESTS.filter((t) => t.category === category).map((t) => t.model))
-      ).sort(),
-    [category]
+      applyFilters(inCategory, { category, supplier: supplierF, stage: stageF, submittedWithin: within }, asOf).sort(
+        (a, b) => (b.waitingDays ?? -1) - (a.waitingDays ?? -1)
+      ),
+    [inCategory, category, supplierF, stageF, within, asOf]
   );
 
-  const tests = useMemo(
-    () =>
-      applyFilters(ALL_TESTS, {
-        category,
-        model: modelF,
-        purpose: purposeF,
-        startedWithin,
-      }).sort((a, b) => b.overrunDays - a.overrunDays || b.progress - a.progress),
-    [category, modelF, purposeF, startedWithin]
-  );
-
-  const kpis = computeKpis(tests);
-  const dist = phaseDistribution(tests).filter((d) => d.value > 0);
-  const filtersActive = modelF !== "All" || purposeF !== "All" || startedWithin !== 0;
+  const kpis = computeKpis(plans, asOf);
+  const dist = phaseDistribution(plans).filter((d) => d.value > 0);
+  const filtersActive = supplierF !== "All" || stageF !== "All" || within !== 0;
 
   const focusRisk = (focus: RiskFocus) => {
     if (!focus) return;
@@ -87,11 +73,10 @@ export default function CategoryDashboard({
   const onSelectKpi = (id: KpiId) => {
     setActiveKpi(id);
     const focus = KPI_FOCUS[id] ?? null;
-    if (focus) {
-      focusRisk(focus);
-    } else {
+    if (focus) focusRisk(focus);
+    else {
       setTab("status");
-      setFocusNonce((n) => n + 1); // re-trigger the status panel scroll/glow
+      setFocusNonce((n) => n + 1);
     }
   };
 
@@ -109,7 +94,6 @@ export default function CategoryDashboard({
 
   return (
     <div className="space-y-4">
-      {/* breadcrumb / header + scoped tabs */}
       <div className="flex flex-wrap items-center gap-3">
         <button
           onClick={onBack}
@@ -120,52 +104,25 @@ export default function CategoryDashboard({
         </button>
         <div>
           <h2 className="text-lg font-extrabold text-slate-800">{category}</h2>
-          <p className="text-xs text-slate-400">
-            Category Manager view · {tests.length} tests · category locked
-          </p>
+          <p className="text-xs text-slate-400">Category Manager view · {plans.length} test plans · category locked</p>
         </div>
         <div className="ml-auto flex items-center gap-1 rounded-xl bg-slate-50 p-1">
-          {tabBtn("status", <LayoutGrid className="h-4 w-4" />, "Test Status")}
-          {tabBtn("timeline", <TrendingUp className="h-4 w-4" />, "Schedule & Risk")}
+          {tabBtn("status", <LayoutGrid className="h-4 w-4" />, "Lifecycle Status")}
+          {tabBtn("timeline", <TrendingUp className="h-4 w-4" />, "Approvals & Ageing")}
         </div>
       </div>
 
-      {/* scoped filters — category is locked, the rest are editable here */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
-        <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-500">
-          Category: {category} · locked
-        </span>
-        <div className="flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-          {([0, 7, 30, 90] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setStartedWithin(v)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                startedWithin === v ? "bg-blue-600 text-white" : "text-slate-500 hover:bg-slate-100"
-              }`}
-            >
-              {v === 0 ? "All" : `${v}D`}
-            </button>
-          ))}
-        </div>
-        <CatSelect
-          label="Model"
-          value={modelF}
-          onChange={setModelF}
-          options={[{ v: "All", t: "All models" }, ...catModels.map((m) => ({ v: m, t: m }))]}
-        />
-        <CatSelect<Purpose | "All">
-          label="Purpose"
-          value={purposeF}
-          onChange={setPurposeF}
-          options={[{ v: "All", t: "All purposes" }, ...PURPOSES.map((p) => ({ v: p, t: p }))]}
-        />
+        <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-500">Category: {category} · locked</span>
+        <RangeButtons value={within} onChange={setWithin} />
+        <Select label="Supplier" value={supplierF} options={options(inCategory, (p) => p.supplier)} onChange={setSupplierF} />
+        <Select label="Stage" value={stageF} options={options(inCategory, (p) => p.stage)} onChange={setStageF} />
         {filtersActive && (
           <button
             onClick={() => {
-              setModelF("All");
-              setPurposeF("All");
-              setStartedWithin(0);
+              setSupplierF("All");
+              setStageF("All");
+              setWithin(0);
             }}
             className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
           >
@@ -175,68 +132,73 @@ export default function CategoryDashboard({
         )}
       </div>
 
-      <InsightsBar tests={tests} onFocus={focusRisk} />
+      <InsightsBar plans={plans} asOf={asOf} onFocus={focusRisk} />
 
-      {/* full 8 KPI cards — same extensive set as the senior manager view */}
       <KpiCards kpis={kpis} active={activeKpi} onSelect={onSelectKpi} />
 
       {tab === "timeline" ? (
-        <TimelineRiskTab tests={tests} focus={riskFocus} focusNonce={focusNonce} />
+        <TimelineRiskTab plans={plans} asOf={asOf} onOpen={onOpen} focus={riskFocus} focusNonce={focusNonce} />
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
-          {/* full test table */}
           <div className="xl:col-span-2">
-            <Card title={`${category} — All Tests`} subtitle="Full detail for this category" className="h-full">
+            <Card title={`${category} — All Test Plans`} subtitle="Click a plan for its full lifecycle" className="h-full">
               <div className="max-h-[460px] overflow-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-white">
                     <tr className="text-[10px] uppercase tracking-wide text-slate-400">
-                      <th className="pb-2 font-semibold">Test / Model</th>
-                      <th className="pb-2 font-semibold">Inspector</th>
-                      <th className="pb-2 font-semibold">Chamber</th>
-                      <th className="pb-2 font-semibold">Purpose</th>
-                      <th className="pb-2 font-semibold">Progress</th>
-                      <th className="pb-2 font-semibold">End</th>
+                      <th className="pb-2 font-semibold">Plan / Part</th>
+                      <th className="pb-2 font-semibold">Supplier</th>
+                      <th className="pb-2 font-semibold">Stage</th>
+                      <th className="pb-2 font-semibold">Tests done</th>
+                      <th className="pb-2 font-semibold">Submitted</th>
                       <th className="pb-2 font-semibold">Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {tests.map((t) => (
-                      <tr key={t.id} className="border-t border-slate-100 hover:bg-slate-50/60">
-                        <td className="py-2.5">
-                          <div className="font-bold text-slate-700">{t.id}</div>
-                          <div className="text-[10px] text-slate-400">{t.model}</div>
-                        </td>
-                        <td className="py-2.5 text-slate-500">{t.inspector}</td>
-                        <td className="py-2.5 text-slate-500">{t.chamber}</td>
-                        <td className="py-2.5 text-slate-500">{t.purpose}</td>
-                        <td className="py-2.5">
-                          <div className="w-20">
-                            <ProgressBar value={t.progress} danger={t.overrunDays > 0} />
-                          </div>
-                          <span className="text-[10px] text-slate-400">{t.progress}%</span>
-                        </td>
-                        <td className="py-2.5">
-                          <div className="font-semibold text-slate-600">{fmtDate(t.plannedEnd)}</div>
-                          {t.phase === "Running" && (
-                            <div
-                              className={`text-[10px] font-semibold ${
-                                t.overrunDays > 0 ? "text-red-500" : "text-slate-400"
-                              }`}
-                            >
-                              {t.overrunDays > 0 ? `+${t.overrunDays}d over` : `${daysLeft(t.plannedEnd)}d left`}
+                    {plans.map((p) => {
+                      const pr = progressOf(p);
+                      return (
+                        <tr key={p.id} onClick={() => onOpen(p)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50/60">
+                          <td className="py-2.5">
+                            <div className="font-bold text-slate-700" title={p.id}>
+                              {shortId(p.id)}
                             </div>
-                          )}
-                        </td>
-                        <td className="py-2.5">
-                          <StatusBadge phase={t.phase} />
-                        </td>
-                      </tr>
-                    ))}
-                    {tests.length === 0 && (
+                            <div className="max-w-[200px] truncate text-[10px] text-slate-400">{p.partName || p.name}</div>
+                          </td>
+                          <td className="max-w-[140px] truncate py-2.5 text-slate-500">{p.supplier || "—"}</td>
+                          <td className="py-2.5">
+                            <div className="font-semibold text-slate-600">{p.stage ?? "—"}</div>
+                            {p.waitingDays !== null && (p.phase === "Plan Approval" || p.phase === "Report Approval") && (
+                              <div className={`text-[10px] font-semibold ${isOverdue(p) ? "text-red-500" : "text-slate-400"}`}>
+                                waiting {p.waitingDays}d
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5">
+                            {pr.total === null && pr.done === 0 ? (
+                              <span className="text-slate-300">—</span>
+                            ) : (
+                              <>
+                                <div className="w-20">
+                                  <ProgressBar value={pr.pct ?? 0} />
+                                </div>
+                                <span className="text-[10px] text-slate-400">
+                                  {pr.done}/{pr.total ?? "?"}
+                                </span>
+                              </>
+                            )}
+                          </td>
+                          <td className="py-2.5 font-semibold text-slate-600">{fmtDate(p.submittedAt)}</td>
+                          <td className="py-2.5">
+                            <StatusBadge phase={p.phase} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {plans.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="py-12 text-center text-slate-400">
-                          No tests match the current filters
+                        <td colSpan={6} className="py-12 text-center text-slate-400">
+                          No test plans match the current filters
                         </td>
                       </tr>
                     )}
@@ -246,7 +208,6 @@ export default function CategoryDashboard({
             </Card>
           </div>
 
-          {/* right: distribution + queue */}
           <div className="space-y-4">
             <Card title="Lifecycle Distribution">
               <ResponsiveContainer width="100%" height={200}>
@@ -262,39 +223,10 @@ export default function CategoryDashboard({
               </ResponsiveContainer>
             </Card>
 
-            <StatusPanel tests={tests} activeKpi={activeKpi} selectNonce={focusNonce} />
+            <StatusPanel plans={plans} activeKpi={activeKpi} selectNonce={focusNonce} onOpen={onOpen} />
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function CatSelect<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: { v: T; t: string }[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="relative">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        className="appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-medium text-slate-700 hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-100"
-      >
-        {options.map((o) => (
-          <option key={o.v} value={o.v}>
-            {label}: {o.t}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
     </div>
   );
 }

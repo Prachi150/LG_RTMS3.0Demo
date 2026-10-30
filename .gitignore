@@ -104,3 +104,7 @@
 # Next.js static export output (root delegator + frontend)
 /out/
 /frontend/out/
+
+# Raw IOsense exports: the curl dumps carry a live bearer token. Build the snapshot from them, never commit them.
+/*.txt
+/data_entry_*.csv

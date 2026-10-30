@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/_rtms/TopBar.tsx"
+        ],
+        "createdAt": "2026-10-30T09:24:13.001Z",
+        "reason": "Claude: slate text on slate-50/100 near-white neutral tabs/chips from the user's original UI, which the user asked to restore"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/_rtms/StatusPanel.tsx"
+        ],
+        "createdAt": "2026-10-30T09:24:13.110Z",
+        "reason": "Claude: slate text on slate-50/100 near-white neutral tabs/chips from the user's original UI, which the user asked to restore"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/_rtms/TimelineRiskTab.tsx"
+        ],
+        "createdAt": "2026-10-30T09:24:13.203Z",
+        "reason": "Claude: slate text on slate-50/100 near-white neutral tabs/chips from the user's original UI, which the user asked to restore"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/_rtms/PlanDetail.tsx"
+        ],
+        "createdAt": "2026-10-30T09:24:13.293Z",
+        "reason": "Claude: slate text on slate-50/100 near-white neutral tabs/chips from the user's original UI, which the user asked to restore"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/_rtms/CategoryDashboard.tsx"
+        ],
+        "createdAt": "2026-10-30T09:24:13.388Z",
+        "reason": "Claude: slate text on slate-50/100 near-white neutral tabs/chips from the user's original UI, which the user asked to restore"
+      }
+    ]
+  }
+}

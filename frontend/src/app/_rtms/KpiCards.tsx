@@ -1,24 +1,24 @@
 import {
-  Play,
   ClipboardCheck,
+  FlaskConical,
   FileCheck2,
   CheckCircle2,
-  Flame,
-  CalendarClock,
-  Gauge,
+  XCircle,
+  Hourglass,
+  CalendarPlus,
   Timer,
 } from "lucide-react";
-import { Kpis } from "./data";
+import { Kpis, WAIT_TARGET_DAYS } from "./data";
 
 export type KpiId =
-  | "running"
-  | "plansPending"
-  | "reportsPending"
+  | "planApproval"
+  | "testing"
+  | "reportApproval"
   | "completed"
-  | "overrun"
-  | "completingThisWeek"
-  | "avgUtilization"
-  | "avgApprovalLeadHrs";
+  | "rejected"
+  | "overdue"
+  | "submittedThisWeek"
+  | "avgWait";
 
 interface CardDef {
   id: KpiId;
@@ -42,74 +42,73 @@ export default function KpiCards({
 }) {
   const cards: CardDef[] = [
     {
-      id: "running",
-      label: "Running Tests",
-      value: String(kpis.running),
-      icon: <Play className="h-4 w-4" />,
-      tint: "text-blue-600 bg-blue-50",
-      hint: "in chamber now",
-      mandatory: true,
-    },
-    {
-      id: "plansPending",
+      id: "planApproval",
       label: "Plans Pending Approval",
-      value: String(kpis.plansPending),
+      value: String(kpis.planApproval),
       icon: <ClipboardCheck className="h-4 w-4" />,
       tint: "text-amber-600 bg-amber-50",
-      hint: "QA · QA LAB · TL LAB",
+      hint: "test plan sign-off",
       mandatory: true,
     },
     {
-      id: "reportsPending",
+      id: "testing",
+      label: "In Testing",
+      value: String(kpis.testing),
+      icon: <FlaskConical className="h-4 w-4" />,
+      tint: "text-blue-600 bg-blue-50",
+      hint: "plan approved, results uploading",
+      mandatory: true,
+    },
+    {
+      id: "reportApproval",
       label: "Reports Pending Approval",
-      value: String(kpis.reportsPending),
+      value: String(kpis.reportApproval),
       icon: <FileCheck2 className="h-4 w-4" />,
       tint: "text-violet-600 bg-violet-50",
-      hint: "Final Test · Final Lab",
+      hint: "result report sign-off",
       mandatory: true,
     },
     {
       id: "completed",
-      label: "Completed Test Plans",
+      label: "Completed",
       value: String(kpis.completed),
       icon: <CheckCircle2 className="h-4 w-4" />,
       tint: "text-green-600 bg-green-50",
-      hint: "signed off",
+      hint: "result report signed off",
       mandatory: true,
     },
     {
-      id: "overrun",
-      label: "Over Planned Duration",
-      value: String(kpis.overrun),
-      icon: <Flame className="h-4 w-4" />,
+      id: "rejected",
+      label: "Rejected Plans",
+      value: String(kpis.rejected),
+      icon: <XCircle className="h-4 w-4" />,
       tint: "text-red-600 bg-red-50",
-      hint: "running late",
+      hint: "sent back at sign-off",
     },
     {
-      id: "completingThisWeek",
-      label: "Completing This Week",
-      value: String(kpis.completingThisWeek),
-      icon: <CalendarClock className="h-4 w-4" />,
+      id: "overdue",
+      label: `Waiting > ${WAIT_TARGET_DAYS} Days`,
+      value: String(kpis.overdue),
+      icon: <Hourglass className="h-4 w-4" />,
+      tint: "text-orange-600 bg-orange-50",
+      hint: "open sign-offs past target",
+    },
+    {
+      id: "submittedThisWeek",
+      label: "Submitted This Week",
+      value: String(kpis.submittedThisWeek),
+      icon: <CalendarPlus className="h-4 w-4" />,
       tint: "text-cyan-600 bg-cyan-50",
-      hint: "next 7 days",
+      hint: "last 7 days",
     },
     {
-      id: "avgUtilization",
-      label: "Avg Test Progress",
-      value: String(kpis.avgUtilization),
-      unit: "%",
-      icon: <Gauge className="h-4 w-4" />,
-      tint: "text-indigo-600 bg-indigo-50",
-      hint: "across running tests",
-    },
-    {
-      id: "avgApprovalLeadHrs",
-      label: "Avg Approval Wait",
-      value: String(kpis.avgApprovalLeadHrs),
-      unit: "h",
+      id: "avgWait",
+      label: "Avg Sign-off Wait",
+      value: String(kpis.avgWaitDays),
+      unit: "d",
       icon: <Timer className="h-4 w-4" />,
       tint: "text-slate-600 bg-slate-100",
-      hint: "time at sign-off",
+      hint: "since last approval",
     },
   ];
 

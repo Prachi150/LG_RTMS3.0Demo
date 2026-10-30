@@ -1,356 +1,584 @@
 // ──────────────────────────────────────────────────────────────────────────
-// RTMS 3.0 — Test Plan & Result Report Tracking — DEMO DATA
-// Deterministic mock dataset (no backend). Mirrors the ChamberLog / approval
-// shape described in the project context so it can later be swapped for the
-// IOsense SDK without changing the UI layer.
+// RTMS 3.0 — Test Plan & Result Report tracking
+// Turns IOsense table rows (Test_Plan, approvals, items, result reports,
+// result uploads) into one lifecycle record per test plan.
+// Device and sensor ids come from iosense.config.ts.
 // ──────────────────────────────────────────────────────────────────────────
+import type { TableRow, TableSet } from "./source";
+import { DEVICES } from "./iosense.config";
 
-export const TODAY = new Date("2026-06-24T00:00:00");
+const TP = DEVICES.testPlan.sensors;
+const TI = DEVICES.testItem.sensors;
+const RP = DEVICES.resultPlan.sensors;
+const RU = DEVICES.resultUpload.sensors;
 
-export const CATEGORIES = [
-  "Display",
-  "Audio",
-  "Power",
-  "Connectivity",
-  "MWO",
-  "Air Conditioning",
-] as const;
-export type Category = (typeof CATEGORIES)[number];
+export const DAY_MS = 86400000;
+// Placeholder until the lab sets a sign-off target.
+export const WAIT_TARGET_DAYS = 7;
 
-export const PURPOSES = ["Reliability", "MP", "Environmental"] as const;
-export type Purpose = (typeof PURPOSES)[number];
+export const PHASES = ["Plan Approval", "Testing", "Report Approval", "Completed", "Rejected"] as const;
+export type Phase = (typeof PHASES)[number];
 
-// Lifecycle phases of a test
-export type Phase = "Plan Approval" | "Running" | "Report Approval" | "Completed";
+export type StepState = "approved" | "current" | "pending" | "rejected";
 
-// Approval sign-off stages
-export const PLAN_STAGES = ["QA", "QA LAB", "TL LAB"] as const;
-export const REPORT_STAGES = ["Final Test", "Final Lab"] as const;
-export type ApprovalStage =
-  | (typeof PLAN_STAGES)[number]
-  | (typeof REPORT_STAGES)[number]
-  | null;
-
-export interface ChamberLog {
-  id: string;
-  category: Category;
-  model: string;
-  purpose: Purpose;
-  inspector: string;
-  chamber: string;
-  startDate: Date;
-  plannedEnd: Date;
-  progress: number; // 0..100
-  phase: Phase;
-  approvalStage: ApprovalStage;
-  approvalAgeHrs: number; // how long it has waited at current sign-off
-  overrunDays: number; // >0 if running past plannedEnd
+export interface Step {
+  stage: string;
+  approvers: string[]; // names configured for the stage
+  state: StepState;
+  approvedBy?: string; // email from the approval record
+  remarks?: string;
+  at?: Date;
 }
 
-const MODELS: Record<Category, string[]> = {
-  Display: ["OLED55C4PSA", "OLED65G4", "LED43UR75", "QNED75A"],
-  Audio: ["SP11RA", "SK10Y", "XBOOM-XL7", "SN10YG"],
-  Power: ["INV-3000X", "PM-450", "PWR-MOD-12", "INV-X9"],
-  Connectivity: ["WF6-MOD", "BT52-CHIP", "WIFI7-AX", "BLE-9"],
-  MWO: ["NeoChef-285", "SolarDom-32", "MJEN286", "MWO-32X"],
-  "Air Conditioning": ["DUALCOOL-18", "AC-INV-24", "COMP-V8", "ARTCOOL-12"],
+export interface TestRun {
+  id: string;
+  planId: string;
+  itemId: string;
+  testName: string;
+  inspector: string;
+  start: Date | null;
+  end: Date | null;
+  status: string;
+  running: boolean;
+  samplesTested: string;
+  samplesDestroyed: number | null;
+  plannedHours: number | null;
+  overPlan: boolean; // ran (or has been running) longer than its planned duration
+}
+
+export interface TestItem {
+  id: string;
+  planId: string;
+  name: string;
+  method: string;
+  standard: string;
+  sampleQty: string;
+  runs: TestRun[];
+  result?: { submittedBy: string; submissionId: string; remarks: string[]; overall: string; images: string[] };
+}
+
+export interface ResultReport {
+  id: string;
+  planId: string;
+  link: string;
+  requestedBy: string;
+  requestedAt: Date | null;
+  state: "pending" | "completed" | "rejected";
+  currentStage: string | null;
+  steps: Step[];
+  waitingSince: Date | null;
+}
+
+export interface TestPlan {
+  id: string;
+  name: string;
+  category: string;
+  partName: string;
+  partNumber: string;
+  supplier: string;
+  changePoint: string;
+  requester: string;
+  uploadedBy: string;
+  uploadedAt: Date | null;
+  submittedAt: Date | null; // uploadedAt, or the report request when the plan row is not in the data
+  fileLink: string;
+  noOfTests: number | null;
+  noOfSamples: number | null;
+  statusText: string;
+  phase: Phase;
+  stage: string | null; // stage holding the plan right now (plan or report sign-off)
+  planSteps: Step[];
+  report: ResultReport | null;
+  items: TestItem[];
+  runs: TestRun[];
+  resultsUploaded: number;
+  waitingSince: Date | null;
+  waitingDays: number | null; // only while waiting on a sign-off or in testing
+  planRowMissing: boolean;
+}
+
+export interface Dataset {
+  asOf: Date;
+  source: "snapshot" | "live";
+  plans: TestPlan[];
+  // Open items whose sign-off history is absent from the data, so their stage may be stale.
+  missingHistory: { plans: number; reports: number };
+}
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+function str(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  const s = String(v).trim();
+  return s === "N/A" || s === "None" || s === "null" || s === ":" ? "" : s;
+}
+function num(v: unknown): number | null {
+  const n = Number(str(v));
+  return str(v) && Number.isFinite(n) ? n : null;
+}
+function epoch(v: unknown): Date | null {
+  const n = num(v);
+  return n && n > 1e11 ? new Date(n) : null;
+}
+function created(r: TableRow): Date | null {
+  const t = r.createdAt ? Date.parse(r.createdAt) : NaN;
+  return Number.isFinite(t) ? new Date(t) : null;
+}
+function obj(v: unknown): Record<string, { name?: string; email?: string }[]> | null {
+  if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, { name?: string; email?: string }[]>;
+  const s = str(v);
+  if (!s.startsWith("{")) return null;
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+}
+const same = (a: string, b: string | null) => !!b && a.toLowerCase().replace(/\s+/g, " ") === b.toLowerCase().replace(/\s+/g, " ");
+const latest = (ds: (Date | null)[]) => ds.reduce<Date | null>((m, d) => (d && (!m || d > m) ? d : m), null);
+function list(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map(String);
+  try {
+    const x = JSON.parse(str(v) || "[]");
+    return Array.isArray(x) ? x.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+const byPlan = <T extends { planId: string }>(xs: T[]) => {
+  const m = new Map<string, T[]>();
+  xs.forEach((x) => m.set(x.planId, [...(m.get(x.planId) ?? []), x]));
+  return m;
 };
 
-const INSPECTORS = [
-  "Aneena George",
-  "Ayushi Ajmera",
-  "Akash Gohil",
-  "Rahul Pongde",
-  "Vinayak Dhinde",
-  "Chirag Wadhwani",
-  "Siddharth Jha",
-  "Hitesh Choudhary",
-];
-
-// tiny seeded PRNG so the dataset is identical on every load
-function mulberry32(seed: number) {
-  return function () {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+const CATEGORY_CODES: Record<string, string> = {
+  ACAIRCONDITIONER: "Air Conditioner",
+  REFREFRIGERATOR: "Refrigerator",
+  WASHINGMACHINE: "Washing Machine",
+  MWOMICROWAVE: "Microwave",
+  WPWATERPURIFIER: "Water Purifier",
+  TESTINGCATEGORY2: "Testing Category 2",
+  TESTINGCATEGORY3: "Testing Category 3",
+};
+const SHORT: Record<string, string> = {
+  "Air Conditioner": "AC",
+  Refrigerator: "Ref",
+  "Washing Machine": "Washer",
+  Microwave: "MWO",
+  "Water Purifier": "WP",
+  "Testing Category 2": "Test 2",
+  "Testing Category 3": "Test 3",
+};
+export function categoryOf(planId: string): string {
+  const code = planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1];
+  if (!code) return "Other";
+  return CATEGORY_CODES[code] ?? code.charAt(0) + code.slice(1).toLowerCase();
 }
 
-const rnd = mulberry32(20260624);
-const pick = <T,>(arr: readonly T[]) => arr[Math.floor(rnd() * arr.length)];
-const dayMs = 86400000;
-
-function buildTests(): ChamberLog[] {
-  const out: ChamberLog[] = [];
-  // distribution per category roughly mirrors a real lab load
-  const counts: Record<Category, number> = {
-    Display: 11,
-    Audio: 7,
-    Power: 8,
-    Connectivity: 6,
-    MWO: 5,
-    "Air Conditioning": 9,
-  };
-
-  let n = 0;
-  (CATEGORIES as readonly Category[]).forEach((category) => {
-    for (let i = 0; i < counts[category]; i++) {
-      n++;
-      const model = pick(MODELS[category]);
-      const purpose = pick(PURPOSES);
-      const inspector = pick(INSPECTORS);
-      const chamber = `CH-${String(1 + Math.floor(rnd() * 12)).padStart(2, "0")}`;
-
-      // pick a phase with a realistic split
-      const r = rnd();
-      let phase: Phase;
-      if (r < 0.18) phase = "Plan Approval";
-      else if (r < 0.62) phase = "Running";
-      else if (r < 0.78) phase = "Report Approval";
-      else phase = "Completed";
-
-      const durationDays = 7 + Math.floor(rnd() * 35); // 1–6 weeks
-      const startOffset = Math.floor(rnd() * 70); // started up to 70 days ago
-      const startDate = new Date(TODAY.getTime() - startOffset * dayMs);
-      const plannedEnd = new Date(startDate.getTime() + durationDays * dayMs);
-
-      let progress = 0;
-      let overrunDays = 0;
-      let approvalStage: ApprovalStage = null;
-      let approvalAgeHrs = 0;
-
-      if (phase === "Plan Approval") {
-        approvalStage = pick(PLAN_STAGES);
-        approvalAgeHrs = 4 + Math.floor(rnd() * 90);
-        progress = 0;
-      } else if (phase === "Running") {
-        const elapsed = (TODAY.getTime() - startDate.getTime()) / dayMs;
-        progress = Math.min(99, Math.max(3, Math.round((elapsed / durationDays) * 100)));
-        if (TODAY > plannedEnd) {
-          overrunDays = Math.round((TODAY.getTime() - plannedEnd.getTime()) / dayMs);
-          progress = Math.min(99, 80 + Math.floor(rnd() * 19));
-        }
-      } else if (phase === "Report Approval") {
-        progress = 100;
-        approvalStage = pick(REPORT_STAGES);
-        approvalAgeHrs = 4 + Math.floor(rnd() * 120);
-      } else {
-        progress = 100;
-      }
-
-      out.push({
-        id: `RT-${String(1000 + n)}`,
-        category,
-        model,
-        purpose,
-        inspector,
-        chamber,
-        startDate,
-        plannedEnd,
-        progress,
-        phase,
-        approvalStage,
-        approvalAgeHrs,
-        overrunDays,
-      });
-    }
+interface Approval {
+  planId: string;
+  stage: string;
+  status: string;
+  remarks: string;
+  email: string;
+  at: Date | null;
+}
+// Test_Plan_Approval and Result_Plan_Approval share one layout; the key is a plan or result id.
+const toApproval =
+  (key: string, s: { stage: string; remarks: string; status: string; approverEmail: string }) =>
+  (r: TableRow): Approval => ({
+    planId: str(r.data[key]),
+    stage: str(r.data[s.stage]),
+    remarks: str(r.data[s.remarks]),
+    status: str(r.data[s.status]).toUpperCase(),
+    email: str(r.data[s.approverEmail]),
+    at: created(r),
   });
-  return out;
+
+const approvedAt = (approvals: Approval[], stage: string) =>
+  approvals.some((a) => same(stage, a.stage) && a.status === "APPROVED");
+
+// The status label keeps naming the last stage that acted, even after it approved
+// (e.g. "Under Approval : HOD" with an HOD approval on record). Step past approved
+// stages; when none are left the sign-off chain is complete.
+function resolveStage(order: string[], approvals: Approval[], label: string | null) {
+  if (label && !approvedAt(approvals, label)) return { current: label, passed: false };
+  const from = label ? order.findIndex((s) => same(s, label)) : -1;
+  if (label && from < 0) return { current: label, passed: false };
+  const next = order.slice(from + 1).find((s) => !approvedAt(approvals, s));
+  return next ? { current: next, passed: false } : { current: null, passed: order.length > 0 };
 }
 
-export const ALL_TESTS = buildTests();
+function buildSteps(
+  config: Record<string, { name?: string }[]> | null,
+  approvals: Approval[],
+  current: string | null,
+  outcome: "pending" | "passed" | "rejected"
+): Step[] {
+  const order = config ? Object.keys(config) : [];
+  for (const a of approvals) if (a.stage && !order.some((s) => same(s, a.stage))) order.push(a.stage);
+  if (current && !order.some((s) => same(s, current))) order.push(current);
+  return order.map((stage) => {
+    const rec = approvals.filter((a) => same(stage, a.stage) && a.status === "APPROVED").sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))[0];
+    const base = {
+      stage,
+      approvers: (config?.[stage] ?? []).map((p) => (p.name ?? "").replace(/\s+/g, " ").trim()).filter(Boolean),
+      approvedBy: rec?.email,
+      remarks: rec?.remarks || undefined,
+      at: rec?.at ?? undefined,
+    };
+    if (outcome === "passed") return { ...base, state: "approved" as const };
+    if (same(stage, current)) return { ...base, state: outcome === "rejected" ? ("rejected" as const) : ("current" as const) };
+    return { ...base, state: rec ? ("approved" as const) : ("pending" as const) };
+  });
+}
+
+// ── adapter: IOsense tables → lifecycle records ─────────────────────────────
+export function buildDataset(set: TableSet): Dataset {
+  const { tables, asOf } = set;
+  const TPA = DEVICES.testPlanApproval;
+  const RPA = DEVICES.resultPlanApproval;
+  const planApprovals = byPlan(tables[TPA.devID].map(toApproval(TPA.sensors.planId, TPA.sensors)));
+  const reportApprovals = new Map<string, Approval[]>();
+  tables[RPA.devID].map(toApproval(RPA.sensors.resultId, RPA.sensors)).forEach((a) =>
+    reportApprovals.set(a.planId, [...(reportApprovals.get(a.planId) ?? []), a])
+  );
+
+  const runs = byPlan(
+    set.logs.map((l): TestRun => {
+      const start = l.startDateTime ? new Date(l.startDateTime) : null;
+      const end = l.endDateTime ? new Date(l.endDateTime) : null;
+      const status = str(l.status) || (end ? "Completed" : "Running");
+      const running = !/complete/i.test(status) && !end;
+      const plannedHours = num(l.plannedDuration);
+      const ranHours = start ? ((end ?? asOf).getTime() - start.getTime()) / 3600000 : null;
+      return {
+        id: l._id,
+        planId: str(l.planId),
+        itemId: str(l.itemId),
+        testName: str(l.testName).replace(/\s+/g, " "),
+        inspector: str(l.inspector),
+        start,
+        end,
+        status,
+        running,
+        samplesTested: str(l.sampleQuantityTested),
+        samplesDestroyed: num(l.sampleQuantityDestroyed),
+        plannedHours: plannedHours && plannedHours > 0 ? plannedHours : null,
+        overPlan: !!plannedHours && plannedHours > 0 && ranHours !== null && ranHours > plannedHours,
+      };
+    })
+  );
+
+  const uploads = new Map<string, TableRow>();
+  tables[DEVICES.resultUpload.devID].forEach((r) => uploads.set(str(r.data[RU.itemId]), r));
+  const toResult = (up: TableRow): NonNullable<TestItem["result"]> => ({
+    submittedBy: str(up.data[RU.submittedBy]),
+    submissionId: str(up.data[RU.submissionId]),
+    remarks: RU.remarks.flatMap((k) => list(up.data[k])),
+    images: RU.images.flatMap((k) => list(up.data[k])),
+    overall: str(up.data[RU.overallRemarks]),
+  });
+
+  const itemRows = tables[DEVICES.testItem.devID];
+  const itemIds = new Set(itemRows.map((r) => str(r.data[TI.id])));
+  const runsFor = (planId: string, itemId: string) => (runs.get(planId) ?? []).filter((x) => x.itemId === itemId);
+  const items = byPlan([
+    ...itemRows.map((r): TestItem => {
+      const id = str(r.data[TI.id]);
+      const planId = str(r.data[TI.planId]);
+      const up = uploads.get(id);
+      return {
+        id,
+        planId,
+        name: str(r.data[TI.name]),
+        method: str(r.data[TI.method]),
+        standard: str(r.data[TI.standard]),
+        sampleQty: str(r.data[TI.sampleQty]),
+        runs: runsFor(planId, id),
+        result: up ? toResult(up) : undefined,
+      };
+    }),
+    // A result upload names its test item, so the item is known even when its Test_Item row is not.
+    ...[...uploads.entries()]
+      .filter(([id]) => id && !itemIds.has(id))
+      .map(([id, up]): TestItem => {
+        const planId = str(up.data[RU.planId]);
+        return {
+          id,
+          planId,
+          name: str(up.data[RU.itemName]),
+          method: str(up.data[RU.method]),
+          standard: str(up.data[RU.standard]),
+          sampleQty: str(up.data[RU.sampleQty]),
+          runs: runsFor(planId, id),
+          result: toResult(up),
+        };
+      }),
+  ]);
+
+  const reports = new Map<string, ResultReport>();
+  for (const r of tables[DEVICES.resultPlan.devID]) {
+    const id = str(r.data[RP.id]);
+    const planId = str(r.data[RP.planId]);
+    const statusText = str(r.data[RP.status]);
+    const approvals = reportApprovals.get(id) ?? [];
+    const config = obj(r.data[RP.approversJson]);
+    let state: ResultReport["state"] = /reject/i.test(statusText) ? "rejected" : /approved|complete|closed/i.test(statusText) ? "completed" : "pending";
+    let currentStage = state === "completed" ? null : str(r.data[RP.stage]) || null;
+    if (state === "pending") {
+      const res = resolveStage(config ? Object.keys(config) : [], approvals, currentStage);
+      currentStage = res.current;
+      if (res.passed) state = "completed";
+    }
+    const report: ResultReport = {
+      id,
+      planId,
+      link: str(r.data[RP.reportLink]),
+      requestedBy: str(r.data[RP.requestedBy]),
+      requestedAt: epoch(r.data[RP.requestedTime]),
+      state,
+      currentStage,
+      steps: buildSteps(config, approvals, currentStage, state === "completed" ? "passed" : state === "rejected" ? "rejected" : "pending"),
+      waitingSince: latest([epoch(r.data[RP.requestedTime]), ...approvals.map((a) => a.at)]),
+    };
+    const prev = reports.get(planId);
+    if (!prev || (report.requestedAt?.getTime() ?? 0) >= (prev.requestedAt?.getTime() ?? 0)) reports.set(planId, report);
+  }
+
+  const planRows = new Map<string, TableRow>();
+  tables[DEVICES.testPlan.devID].forEach((r) => planRows.set(str(r.data[TP.id]), r));
+  // A result report proves its plan exists even when the plan row is outside the export.
+  const reportRows = new Map<string, TableRow>();
+  tables[DEVICES.resultPlan.devID].forEach((r) => reportRows.set(str(r.data[RP.planId]), r));
+  const ids = new Set([...planRows.keys(), ...reports.keys()].filter(Boolean));
+
+  const plans: TestPlan[] = [];
+  for (const id of ids) {
+    const row = planRows.get(id)?.data;
+    const rrow = reportRows.get(id)?.data;
+    const report = reports.get(id) ?? null;
+    const approvals = planApprovals.get(id) ?? [];
+    const statusText = str(row?.[TP.status]);
+    const config = obj(row?.[TP.stagesJson]);
+    const stageLabel = str(row?.[TP.planStage]) || statusText.split(":")[1]?.trim() || null;
+
+    let phase: Phase;
+    let planCurrent: string | null = null;
+    if (/reject/i.test(statusText)) {
+      phase = "Rejected";
+      planCurrent = stageLabel;
+    } else if (report) phase = report.state === "completed" ? "Completed" : "Report Approval";
+    else if (/result report under approval/i.test(statusText)) phase = "Report Approval";
+    else if (/complete|closed|final report/i.test(statusText)) phase = "Completed";
+    else if (/approved|testing|in progress|upload/i.test(statusText) && !/under approval/i.test(statusText)) phase = "Testing";
+    else {
+      const res = resolveStage(config ? Object.keys(config) : [], approvals, stageLabel);
+      phase = res.passed ? "Testing" : "Plan Approval";
+      planCurrent = res.current;
+    }
+
+    const planOutcome = phase === "Plan Approval" ? "pending" : phase === "Rejected" ? "rejected" : "passed";
+    const planSteps = row ? buildSteps(config, approvals, planCurrent, planOutcome) : [];
+
+    const uploadedAt = epoch(row?.[TP.uploadedDate]);
+    let waitingSince: Date | null = null;
+    if (phase === "Plan Approval") waitingSince = latest([uploadedAt, ...approvals.map((a) => a.at)]);
+    else if (phase === "Testing") waitingSince = latest([uploadedAt, ...approvals.map((a) => a.at)]);
+    else if (phase === "Report Approval") waitingSince = report?.waitingSince ?? null;
+
+    const planItems = items.get(id) ?? [];
+    plans.push({
+      id,
+      name: str(row?.[TP.name]) || str(rrow?.[RP.planName]) || id,
+      category: categoryOf(id),
+      partName: str(row?.[TP.partName]) || str(rrow?.[RP.partName]),
+      partNumber: str(row?.[TP.partNumber]) || str(rrow?.[RP.partNumber]),
+      supplier: str(row?.[TP.supplier]) || str(rrow?.[RP.supplier]),
+      changePoint: str(row?.[TP.changePoint]),
+      requester: str(row?.[TP.requester]) || str(rrow?.[RP.requesterEmail]),
+      uploadedBy: str(row?.[TP.uploadedBy]),
+      uploadedAt,
+      submittedAt: uploadedAt ?? report?.requestedAt ?? null,
+      fileLink: str(row?.[TP.fileLink]),
+      noOfTests: num(row?.[TP.noOfTests]),
+      noOfSamples: num(row?.[TP.noOfSamples]),
+      statusText,
+      phase,
+      stage: phase === "Report Approval" ? report?.currentStage ?? stageLabel : phase === "Plan Approval" || phase === "Rejected" ? planCurrent : null,
+      planSteps,
+      report,
+      items: planItems,
+      runs: (runs.get(id) ?? []).sort((a, b) => (b.start?.getTime() ?? 0) - (a.start?.getTime() ?? 0)),
+      resultsUploaded: planItems.filter((i) => i.result).length,
+      waitingSince,
+      waitingDays: waitingSince ? Math.max(0, Math.floor((asOf.getTime() - waitingSince.getTime()) / DAY_MS)) : null,
+      planRowMissing: !row,
+    });
+  }
+
+  plans.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0));
+  const missingHistory = {
+    plans: plans.filter((p) => p.phase === "Plan Approval" && !planApprovals.has(p.id) && p.planSteps[0]?.state !== "current").length,
+    reports: plans.filter((p) => p.phase === "Report Approval" && p.report && !reportApprovals.has(p.report.id)).length,
+  };
+  return { asOf, source: set.source, plans, missingHistory };
+}
 
 // ── Filters ────────────────────────────────────────────────────────────────
 export interface Filters {
-  category: Category | "All";
-  model: string | "All";
-  purpose: Purpose | "All";
-  startedWithin: 0 | 7 | 30 | 90; // 0 = any
+  category: string | "All";
+  supplier: string | "All";
+  stage: string | "All";
+  submittedWithin: 0 | 7 | 30 | 90; // 0 = any
 }
 
-export const DEFAULT_FILTERS: Filters = {
-  category: "All",
-  model: "All",
-  purpose: "All",
-  startedWithin: 0,
-};
+export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", submittedWithin: 0 };
 
-export function applyFilters(tests: ChamberLog[], f: Filters): ChamberLog[] {
-  return tests.filter((t) => {
-    if (f.category !== "All" && t.category !== f.category) return false;
-    if (f.model !== "All" && t.model !== f.model) return false;
-    if (f.purpose !== "All" && t.purpose !== f.purpose) return false;
-    if (f.startedWithin) {
-      const ageDays = (TODAY.getTime() - t.startDate.getTime()) / dayMs;
-      if (ageDays > f.startedWithin) return false;
+export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date): TestPlan[] {
+  return plans.filter((p) => {
+    if (f.category !== "All" && p.category !== f.category) return false;
+    if (f.supplier !== "All" && p.supplier !== f.supplier) return false;
+    if (f.stage !== "All" && p.stage !== f.stage) return false;
+    if (f.submittedWithin) {
+      if (!p.submittedAt) return false;
+      if ((asOf.getTime() - p.submittedAt.getTime()) / DAY_MS > f.submittedWithin) return false;
     }
     return true;
   });
 }
 
-export const ALL_MODELS = Array.from(new Set(ALL_TESTS.map((t) => t.model))).sort();
+export const options = (plans: TestPlan[], pick: (p: TestPlan) => string | null) =>
+  Array.from(new Set(plans.map(pick).filter((x): x is string => !!x))).sort((a, b) => a.localeCompare(b));
 
-// ── Derived KPIs ─────────────────────────────────────────────────────────────
+// ── KPIs ────────────────────────────────────────────────────────────────────
+export const isWaiting = (p: TestPlan) => p.phase === "Plan Approval" || p.phase === "Report Approval";
+export const isOverdue = (p: TestPlan) => isWaiting(p) && (p.waitingDays ?? 0) > WAIT_TARGET_DAYS;
+
 export interface Kpis {
-  running: number;
-  plansPending: number;
-  reportsPending: number;
+  planApproval: number;
+  testing: number;
+  reportApproval: number;
   completed: number;
-  overrun: number;
-  completingThisWeek: number;
-  avgUtilization: number; // %
-  avgApprovalLeadHrs: number;
+  rejected: number;
+  overdue: number;
+  submittedThisWeek: number;
+  avgWaitDays: number;
 }
 
-export function computeKpis(tests: ChamberLog[]): Kpis {
-  const running = tests.filter((t) => t.phase === "Running").length;
-  const plansPending = tests.filter((t) => t.phase === "Plan Approval").length;
-  const reportsPending = tests.filter((t) => t.phase === "Report Approval").length;
-  const completed = tests.filter((t) => t.phase === "Completed").length;
-  const overrun = tests.filter((t) => t.overrunDays > 0).length;
-
-  const weekEnd = new Date(TODAY.getTime() + 7 * dayMs);
-  const completingThisWeek = tests.filter(
-    (t) =>
-      t.phase === "Running" && t.plannedEnd >= TODAY && t.plannedEnd <= weekEnd
-  ).length;
-
-  const runningTests = tests.filter((t) => t.phase === "Running");
-  const avgUtilization = runningTests.length
-    ? Math.round(
-        runningTests.reduce((s, t) => s + t.progress, 0) / runningTests.length
-      )
-    : 0;
-
-  const pending = tests.filter((t) => t.approvalStage);
-  const avgApprovalLeadHrs = pending.length
-    ? Math.round(pending.reduce((s, t) => s + t.approvalAgeHrs, 0) / pending.length)
-    : 0;
-
+export function computeKpis(plans: TestPlan[], asOf: Date): Kpis {
+  const count = (ph: Phase) => plans.filter((p) => p.phase === ph).length;
+  const waiting = plans.filter(isWaiting).filter((p) => p.waitingDays !== null);
   return {
-    running,
-    plansPending,
-    reportsPending,
-    completed,
-    overrun,
-    completingThisWeek,
-    avgUtilization,
-    avgApprovalLeadHrs,
+    planApproval: count("Plan Approval"),
+    testing: count("Testing"),
+    reportApproval: count("Report Approval"),
+    completed: count("Completed"),
+    rejected: count("Rejected"),
+    overdue: plans.filter(isOverdue).length,
+    submittedThisWeek: plans.filter((p) => p.submittedAt && asOf.getTime() - p.submittedAt.getTime() <= 7 * DAY_MS).length,
+    avgWaitDays: waiting.length ? Math.round((waiting.reduce((s, p) => s + (p.waitingDays ?? 0), 0) / waiting.length) * 10) / 10 : 0,
   };
 }
 
-// ── Chart selectors ──────────────────────────────────────────────────────────
-export function testsByCategory(tests: ChamberLog[]) {
-  return (CATEGORIES as readonly Category[]).map((c) => {
-    const inCat = tests.filter((t) => t.category === c);
-    return {
-      category: c,
-      short: c === "Air Conditioning" ? "Air Con" : c === "Connectivity" ? "Connect" : c,
-      Running: inCat.filter((t) => t.phase === "Running").length,
-      "Plan Approval": inCat.filter((t) => t.phase === "Plan Approval").length,
-      "Report Approval": inCat.filter((t) => t.phase === "Report Approval").length,
-      Completed: inCat.filter((t) => t.phase === "Completed").length,
+// ── Chart & list selectors ──────────────────────────────────────────────────
+export function plansByCategory(plans: TestPlan[]) {
+  return options(plans, (p) => p.category).map((category) => {
+    const inCat = plans.filter((p) => p.category === category);
+    const waiting = inCat.filter(isWaiting);
+    const row: Record<string, string | number> = {
+      category,
+      short: SHORT[category] ?? category,
       total: inCat.length,
-      overrun: inCat.filter((t) => t.overrunDays > 0).length,
+      waiting: waiting.length,
+      overdue: inCat.filter(isOverdue).length,
+      onTarget: waiting.length ? Math.round(((waiting.length - inCat.filter(isOverdue).length) / waiting.length) * 100) : 100,
     };
+    PHASES.forEach((ph) => (row[ph] = inCat.filter((p) => p.phase === ph).length));
+    return row as { category: string; short: string; total: number; waiting: number; overdue: number; onTarget: number } & Record<Phase, number>;
   });
 }
 
-export function phaseDistribution(tests: ChamberLog[]) {
-  const phases: Phase[] = ["Plan Approval", "Running", "Report Approval", "Completed"];
-  return phases.map((p) => ({
-    name: p,
-    value: tests.filter((t) => t.phase === p).length,
-  }));
+export function phaseDistribution(plans: TestPlan[]) {
+  return PHASES.map((p) => ({ name: p, value: plans.filter((t) => t.phase === p).length }));
 }
 
-export function topOverruns(tests: ChamberLog[], limit = 8) {
-  return tests
-    .filter((t) => t.overrunDays > 0)
-    .sort((a, b) => b.overrunDays - a.overrunDays)
-    .slice(0, limit);
+export function waitingQueue(plans: TestPlan[]) {
+  return plans.filter(isWaiting).sort((a, b) => (b.waitingDays ?? -1) - (a.waitingDays ?? -1));
 }
 
-export function completingThisWeekList(tests: ChamberLog[]) {
-  const weekEnd = new Date(TODAY.getTime() + 7 * dayMs);
-  return tests
-    .filter((t) => t.phase === "Running" && t.plannedEnd >= TODAY && t.plannedEnd <= weekEnd)
-    .sort((a, b) => a.plannedEnd.getTime() - b.plannedEnd.getTime());
+export interface StageLoad {
+  stage: string;
+  kind: "Plan" | "Report";
+  count: number;
+  avgDays: number;
+  approvers: string[];
 }
 
-export function approvalQueue(tests: ChamberLog[]) {
-  return tests
-    .filter((t) => t.approvalStage)
-    .sort((a, b) => b.approvalAgeHrs - a.approvalAgeHrs);
+export function stageLoad(plans: TestPlan[]): StageLoad[] {
+  const out = new Map<string, StageLoad & { sum: number }>();
+  for (const p of plans.filter(isWaiting)) {
+    if (!p.stage) continue;
+    const kind = p.phase === "Plan Approval" ? "Plan" : "Report";
+    const key = `${kind}:${p.stage}`;
+    const steps = kind === "Plan" ? p.planSteps : p.report?.steps ?? [];
+    const approvers = steps.find((s) => same(s.stage, p.stage))?.approvers ?? [];
+    const cur = out.get(key) ?? { stage: p.stage, kind, count: 0, avgDays: 0, sum: 0, approvers: [] };
+    cur.count++;
+    cur.sum += p.waitingDays ?? 0;
+    cur.approvers = Array.from(new Set([...cur.approvers, ...approvers]));
+    out.set(key, cur);
+  }
+  return [...out.values()]
+    .map(({ sum, ...s }) => ({ ...s, avgDays: s.count ? Math.round((sum / s.count) * 10) / 10 : 0 }))
+    .sort((a, b) => (a.kind === b.kind ? b.count - a.count : a.kind === "Plan" ? -1 : 1));
 }
 
-export function approvalsByStage(tests: ChamberLog[]) {
-  const stages = [...PLAN_STAGES, ...REPORT_STAGES];
-  return stages.map((s) => ({
-    stage: s,
-    count: tests.filter((t) => t.approvalStage === s).length,
-    kind: (PLAN_STAGES as readonly string[]).includes(s) ? "Plan" : "Report",
-  }));
-}
-
-export function inspectorWorkload(tests: ChamberLog[]) {
-  return INSPECTORS.map((name) => {
-    const mine = tests.filter((t) => t.inspector === name);
-    const running = mine.filter((t) => t.phase === "Running").length;
+// Weekly intake: plans submitted and result reports requested.
+export function weeklyFlow(plans: TestPlan[], asOf: Date) {
+  const end = asOf.getTime();
+  const first = Math.min(end, ...plans.flatMap((p) => [p.uploadedAt, p.report?.requestedAt]).filter((d): d is Date => !!d).map((d) => d.getTime()));
+  const weeks = Math.min(12, Math.max(4, Math.ceil((end - first) / (7 * DAY_MS))));
+  return Array.from({ length: weeks }, (_, i) => {
+    const to = end - (weeks - 1 - i) * 7 * DAY_MS;
+    const from = to - 7 * DAY_MS;
+    const inWeek = (d: Date | null | undefined) => !!d && d.getTime() > from && d.getTime() <= to;
     return {
-      inspector: name,
-      running,
-      pending: mine.filter((t) => t.approvalStage).length,
-      overrun: mine.filter((t) => t.overrunDays > 0).length,
-      completed: mine.filter((t) => t.phase === "Completed").length,
-      total: mine.length,
-      utilization: Math.min(100, running * 18 + 10),
+      week: fmtDate(new Date(from + DAY_MS)),
+      "Plans submitted": plans.filter((p) => inWeek(p.uploadedAt)).length,
+      "Reports requested": plans.filter((p) => inWeek(p.report?.requestedAt)).length,
     };
-  })
-    .filter((r) => r.total > 0)
-    .sort((a, b) => b.running - a.running);
-}
-
-export function chamberUtilization(tests: ChamberLog[]) {
-  const map = new Map<string, number>();
-  tests
-    .filter((t) => t.phase === "Running")
-    .forEach((t) => map.set(t.chamber, (map.get(t.chamber) ?? 0) + 1));
-  return Array.from(map.entries())
-    .map(([chamber, active]) => ({
-      chamber,
-      active,
-      utilization: Math.min(100, active * 32 + 8),
-    }))
-    .sort((a, b) => b.utilization - a.utilization)
-    .slice(0, 8);
-}
-
-// Monthly trend (Apr–Jun 2026): planned-start vs completed vs overruns
-export function monthlyTrend(tests: ChamberLog[]) {
-  const months = [
-    { key: "Apr '26", m: 3 },
-    { key: "May '26", m: 4 },
-    { key: "Jun '26", m: 5 },
-  ];
-  return months.map(({ key, m }) => {
-    const started = tests.filter((t) => t.startDate.getMonth() === m).length;
-    const completed = tests.filter(
-      (t) => t.phase === "Completed" && t.plannedEnd.getMonth() === m
-    ).length;
-    const overruns = tests.filter(
-      (t) => t.overrunDays > 0 && t.plannedEnd.getMonth() === m
-    ).length;
-    return { month: key, Started: started, Completed: completed, Overruns: overruns };
   });
 }
 
-export function fmtDate(d: Date) {
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+export function fmtDate(d: Date | null | undefined) {
+  return d ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) : "—";
 }
 
-export function daysLeft(d: Date) {
-  return Math.round((d.getTime() - TODAY.getTime()) / dayMs);
+export function fmtDateTime(d: Date | null | undefined) {
+  return d
+    ? d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+    : "—";
+}
+
+export function fmtWait(days: number | null) {
+  if (days === null) return "—";
+  return days < 1 ? "< 1 d" : `${days} d`;
+}
+
+// Tests count as done when they have a completed run or an uploaded result.
+export function progressOf(p: TestPlan) {
+  const total = p.noOfTests ?? (p.items.length || null);
+  const ran = new Set(p.runs.filter((r) => !r.running).map((r) => r.itemId)).size;
+  const done = Math.max(p.resultsUploaded, ran);
+  const running = new Set(p.runs.filter((r) => r.running).map((r) => r.itemId)).size;
+  return { done, running, total, pct: total ? Math.min(100, Math.round((done / total) * 100)) : null };
+}
+
+export function fmtHours(h: number) {
+  return h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h * 10) / 10} h` : `${Math.round(h / 24)} d`;
+}
+
+export function fmtDuration(start: Date | null, end: Date | null) {
+  if (!start || !end) return "—";
+  return fmtHours((end.getTime() - start.getTime()) / 3600000);
 }

@@ -1,0 +1,90 @@
+# IOsense API usage — RTMS 3.0 dashboard
+
+Server: `http://10.102.120.46:3002` (LG on-prem, reachable only inside the LG network / over SSH).
+All calls send `Authorization: Bearer <token>` and `organisation: http://10.102.120.46`.
+
+## Current data path (snapshot)
+
+The build server cannot reach the IOsense server, so the dashboard reads an exported snapshot:
+
+1. Export from the IOsense UI / browser devtools into the repo root:
+   - `*.txt` — "Copy as cURL" + response dumps of the calls below (these contain a live token; they are git-ignored)
+   - `data_entry_<epochMs>.csv` — table exports
+2. `cd frontend && node scripts/build-snapshot.mjs ..` → writes `frontend/src/app/_rtms/snapshot.json`
+   (rows in `getRows3` shape, CSV dates converted back to API form, no auth data copied).
+3. `npm run build`.
+
+## Live mode (deploying inside the LG network)
+
+All device IDs, sensor IDs and endpoints are hardcoded in one place: `frontend/src/app/_rtms/iosense.config.ts`. Check them against the IOsense device screens (Edit Device → Sensors Config) if anything moves.
+
+1. `cp frontend/.env.example frontend/.env.production.local` and keep `NEXT_PUBLIC_RTMS_DATA_SOURCE=live`. Set `NEXT_PUBLIC_IOSENSE_API_URL` if the server address differs.
+2. `npm run build` at the repo root. The static site lands in `./out`.
+3. Host `./out` anywhere inside the LG network that users can open over **http**. The API is plain http, so browsers block it from an https page. The browser calls the API directly; the server already allows this (`Access-Control-Allow-Origin: *`).
+4. **Sign-in uses an IOsense SSO token** (IOsense → Profile → Generate Token → Sso Token Copy). The dashboard exchanges it with `GET /api/retrieve-sso-token/{ssoToken}` (header `organisation`), which returns `{success, token: "Bearer eyJ…", organisation, userId}`. That session token is kept in the tab's sessionStorage only and is never written into the build. Verified on the LG server on 30 Oct 2026; the SSO token does not work directly as `Authorization: Bearer` or `authToken`.
+   - A link can carry the token: `http://<host>/#sso=<ssoToken>`. The fragment never reaches any server, and the dashboard removes it from the address bar after use. The token acts as that IOsense user, so don't share such links.
+   - **Reload** refetches the data. **Sign out** clears the session. A rejected or expired session (IOsense replies `{"success":false,"errors":["Invalid Authorization Bearer! …"]}`) returns to sign-in.
+
+On load it reads (all `PUT`, read-only):
+- each of the six tables through `getRows3`, 200 rows per page, fetching the remaining pages 4 at a time;
+- test run logs for the last `NEXT_PUBLIC_RTMS_TESTLOG_DAYS` days through `LGEC/testLogs`.
+
+**Verified** against a local stand-in server that replays the recorded responses through the same contracts (paging, 401 handling, CORS preflight). The real server has not been called yet.
+
+## Calls used
+
+| Function | Method / path | Body | Used for |
+|---|---|---|---|
+| getRows3 | `PUT /api/account/table/getRows3` | `{"devID":"<table>","limit":25,"page":1,"rawData":true,"exactMatch":false}` → `data.totalCount`, `data.rows[] {devID, data{D0..}, createdAt}` | All six tables below |
+| devices search | `PUT /api/account/devices/1/20` | `{"search":{"all":["test"]},"filter":[],"order":"default","sort":"AtoZ"}` | Table column names (`sensors[].sensorId → sensorName`); used by the snapshot builder only |
+| retrieve-sso-token | `GET /api/retrieve-sso-token/{ssoToken}` | — | Sign-in: trades an SSO token for a session token |
+| testLogs | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | `{"startTime":"<ISO>","endTime":"<ISO>","devID":"Non_Chamber_Tests","search":{}}` → `data.totalCount`, `data.data[] {planId, itemId, testName, inspector, startDateTime, endDateTime, status, sampleQuantityTested}` | Test runs per plan / test item (Testing stage) |
+| runTimeDownTime | `PUT /api/account/LGEC/runTimeDownTime` | same window body | Not used (returned 0/0) |
+| updateTestLogs | `PUT /api/account/LGEC/updateTestLogs` | — | **Write call — never used by the dashboard** |
+| devices list | `GET /api/account/devices?projection=devID,devName&getCompressData=false` | — | Not used (chamber device list) |
+| userEntity fetch | `GET /api/account/userEntity/fetch` | — | Not used (app routes/menu) |
+
+## Tables and columns read by the dashboard
+
+Checked against each device's Sensors Config screen on the LG server for all six tables (30 Oct 2026). The authoritative map is `frontend/src/app/_rtms/iosense.config.ts`.
+
+| devID | Total rows on server (29 Oct 2026) | Columns used |
+|---|---|---|
+| `Test_Plan` | 845 | D0 Test Plan ID, D1 File Link, D2 Name, D4 Part Name, D5 Part Number, D6 Supplier, D7 Uploaded Date (epoch ms), D8 Uploaded By, D10 Change Point, D11 No. of Test, D12 No. of Sample, D13 Status, D14 Current Stage Label, D19 Stages JSON (ordered stage → approvers), D21 Requester |
+| `Test_Plan_Approval` | — | D0 Test Plan ID, D1 Stage Label, D2 Remarks, D3 Approval Status, D4 Approver Email, `createdAt` |
+| `Test_Item` | 4432 | D0 Test Item ID, D1 Test Plan ID, D4 Name, D5 Method, D6 Standard, D7 Sample Quantity |
+| `Result_Plan` | 363 | D0 Result ID, D1 Test Plan ID, D2 Report Link, D3 Requested By, D4 Requested Time (epoch ms), D5 Status, D6 Current Stage Label, D7 Approvers JSON, D8 Requester Email, D10–D13 part/supplier/plan name |
+| `Result_Plan_Approval` | — | D0 Result ID, D1 Stage Label, D2 Remarks, D3 Approval Status, D4 Approver Email, `createdAt` |
+| `Result_Upload` | — | D0 Test Item ID, D1 Test Plan ID, D2 Test Item Name, D3 Test Method, D4 Standard, D5 Sample Quantity, Image/Remarks 1–10 (D6/D7, D8/D9 … D18/D19, D20/D21 … D24/D25; F1–F5 sit between D19 and D20), D26 Overall Remarks, D27 Submission Time, D28 Submission ID, D29 Submitted By, D30 Complex data |
+
+## Snapshot coverage (30 Oct 2026 export)
+
+The Test_Item (200) and Result_Plan (200) exports are bigger than the approval exports (50 rows each), so 170 open result reports have no approval records. They show at their last labelled stage, which overstates the wait. The dashboard shows a notice about this. Exporting Result_Plan_Approval and Test_Plan_Approval in full fixes it. The CSV export of Result_Plan also leaves out the "Approvers JSON" column (D7). Getting rows from `getRows3` instead keeps it.
+
+Result_Plan also contains test-category plans (`LG_REL_TESTINGCATEGORY2_*`, `…3_*`, `LG_MP_TESTINGCATEGORY2_*`). They are shown as "Testing Category 2/3".
+
+## Non_Chamber_Tests (test runs)
+
+A machine device (type "Environmental Chamber Test Machine", deviceformat "Format 2", limits: temperature 35–55, humidity 35–60), not a custom table. The dashboard reads its run history through `LGEC/testLogs`, which returns named fields. Each field maps to a device sensor:
+
+| testLogs field | Sensor | testLogs field | Sensor |
+|---|---|---|---|
+| productCategory | D21 Product | sampleQuantityDestroyed | D29 |
+| testType | D22 TestType | startDateTime | D30 |
+| partName | D23 PartName | endDateTime | D31 |
+| supplierName | D24 SupplierName | plannedDuration | D32 Planned Duration (hours) |
+| partNumber | D25 PartNumber | status | D33 Status |
+| rndTesting | D26 RndTesting | inspector | D34 Inspector |
+| testName | D27 TestName | planId / itemId | link to Test_Plan D0 / Test_Item D0 |
+| sampleQuantityTested | D28 | | |
+
+**Not used (machine channels):** D0–D3 set/actual temperature and humidity, D8/D9/D11 limits, D13 Mode, D14/D15 alarms, D19/D20 downtime/runtime, D35 MachinewithoutLog, D36–D40 Extra. Showing these live would need the device-data endpoint, which we have no curl for.
+
+A run is flagged "over plan" when its duration exceeds Planned Duration. In the current export, Planned Duration is filled only on test-category runs.
+
+## Interpretation rules (confirm with the platform team)
+
+- **Current stage label lags one step.** "Under Approval : X" keeps naming stage X after X has approved. The dashboard treats a stage with an `APPROVED` record as done and moves on to the next stage in the Stages/Approvers JSON. When none remain, the plan is in Testing, or the result report is Completed.
+- **Lifecycle phase** comes from the status text (`Test Plan Rejected`, `Test Plan Under Approval`, `Result Report Under Approval`). A plan with a Result_Plan row is in Report Approval or Completed, even when its Test_Plan row is missing from the export.
+- **Waiting time** is measured from the last approval (`createdAt`) or, if there isn't one, from upload/request time. CSV exports carry no `createdAt`, so the wait is overstated for rows that only came from CSV.
+- **Wait target** is 7 days (`WAIT_TARGET_DAYS` in `data.ts`). It's a placeholder until the lab sets one.

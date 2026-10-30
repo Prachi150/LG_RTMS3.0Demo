@@ -1,52 +1,51 @@
 import { Lightbulb, ChevronRight } from "lucide-react";
-import {
-  ChamberLog,
-  topOverruns,
-  approvalsByStage,
-  completingThisWeekList,
-  daysLeft,
-} from "./data";
+import { TestPlan, stageLoad, waitingQueue, computeKpis } from "./data";
 import { RiskFocus } from "./TimelineRiskTab";
+import { shortId } from "./ui";
 
 export default function InsightsBar({
-  tests,
+  plans,
+  asOf,
   onFocus,
 }: {
-  tests: ChamberLog[];
+  plans: TestPlan[];
+  asOf: Date;
   onFocus: (f: RiskFocus) => void;
 }) {
   const chips: { tone: "red" | "blue" | "amber"; text: string; focus: RiskFocus }[] = [];
 
-  // 1 — worst overrun: name the single biggest fire, not a count
-  const worst = topOverruns(tests, 1)[0];
-  if (worst) {
+  // 1 — longest open sign-off: name the single oldest item, not a count
+  const oldest = waitingQueue(plans)[0];
+  if (oldest && oldest.waitingDays !== null) {
     chips.push({
       tone: "red",
-      text: `${worst.id} · ${worst.model} is ${worst.overrunDays}d over — worst overrun`,
-      focus: "overrun",
+      text: `${shortId(oldest.id)} waiting ${oldest.waitingDays}d at ${oldest.stage ?? "sign-off"} — longest open sign-off`,
+      focus: "waiting",
     });
   }
 
-  // 2 — pipeline bottleneck: which sign-off stage is holding the most
-  const stages = approvalsByStage(tests).filter((s) => s.count > 0);
-  const bottleneck = stages.sort((a, b) => b.count - a.count)[0];
-  if (bottleneck) {
+  // 2 — bottleneck: which sign-off stage holds the most
+  const neck = [...stageLoad(plans)].sort((a, b) => b.count - a.count)[0];
+  if (neck) {
     chips.push({
       tone: "amber",
-      text: `${bottleneck.stage} is the top bottleneck — ${bottleneck.count} ${bottleneck.kind.toLowerCase()}s stuck`,
-      focus: "approvals",
+      text: `${neck.stage} holds ${neck.count} ${neck.kind === "Plan" ? "test plan" : "result report"}${neck.count === 1 ? "" : "s"} — top bottleneck`,
+      focus: "stages",
     });
   }
 
-  // 3 — handover urgency: the soonest test to finish
-  const soonest = completingThisWeekList(tests)[0];
-  if (soonest) {
-    const d = daysLeft(soonest.plannedEnd);
+  // 3 — rejections if any, otherwise intake
+  const rejected = plans.filter((p) => p.phase === "Rejected");
+  if (rejected.length) {
+    const stages = Array.from(new Set(rejected.map((p) => p.stage).filter(Boolean)));
     chips.push({
       tone: "blue",
-      text: `${soonest.id} · ${soonest.model} finishes ${d <= 0 ? "today" : `in ${d}d`} — prep handover`,
-      focus: "completing",
+      text: `${rejected.length} plan${rejected.length === 1 ? "" : "s"} rejected${stages.length === 1 ? ` at ${stages[0]}` : ""} — needs resubmission`,
+      focus: "rejected",
     });
+  } else {
+    const week = computeKpis(plans, asOf).submittedThisWeek;
+    if (week) chips.push({ tone: "blue", text: `${week} plans submitted in the last 7 days`, focus: "stages" });
   }
 
   const toneCls: Record<string, string> = {
@@ -73,7 +72,7 @@ export default function InsightsBar({
       ))}
       {chips.length === 0 && (
         <span className="rounded-full border border-green-100 bg-green-50 px-3 py-1 text-xs font-semibold text-green-600">
-          No risks flagged — all tests on track
+          No open sign-offs — pipeline is clear
         </span>
       )}
     </div>

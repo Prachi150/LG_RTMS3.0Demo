@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/app/_rtms/TopBar.tsx"
+        ],
+        "createdAt": "2026-10-30T07:21:56.988Z",
+        "reason": "Claude: slate text on slate-50/100 near-white neutral chips from the user's original UI, which the user asked to restore"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/app/_rtms/StatusPanel.tsx"
+        ],
+        "createdAt": "2026-10-30T07:21:57.094Z",
+        "reason": "Claude: slate text on slate-50/100 near-white neutral chips from the user's original UI, which the user asked to restore"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/app/_rtms/TimelineRiskTab.tsx"
+        ],
+        "createdAt": "2026-10-30T07:22:52.183Z",
+        "reason": "Claude: slate-600 on slate-50 neutral chip from the user's original UI (high contrast, not a coloured ground)"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/app/_rtms/PlanDetail.tsx"
+        ],
+        "createdAt": "2026-10-30T07:23:27.454Z",
+        "reason": "Claude: slate-500 on slate-50 neutral 'Pending' chip matching the user's original UI chip style"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/app/_rtms/CategoryDashboard.tsx"
+        ],
+        "createdAt": "2026-10-30T07:24:01.602Z",
+        "reason": "Claude: unchanged tab/chip classes from the user's original CategoryDashboard (slate on slate-50/100 neutrals)"
+      }
+    ]
+  }
+}
