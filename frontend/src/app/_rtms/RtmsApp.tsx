@@ -6,22 +6,11 @@ import TopBar, { Tab } from "./TopBar";
 import InsightsBar from "./InsightsBar";
 import KpiCards, { KpiId } from "./KpiCards";
 import TestStatusTab from "./TestStatusTab";
+import RunningTests from "./RunningTests";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
-import {
-  applyFilters,
-  buildDataset,
-  computeKpis,
-  countOptions,
-  Dataset,
-  DEFAULT_FILTERS,
-  Filters,
-  fmtDateTime,
-  knownStageSet,
-  stageOptions,
-  TestPlan,
-} from "./data";
+import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, fmtDateTime, knownStageSet, stageOptions, TestPlan, filterRuns, categoryOf } from "./data";
 import { AuthRequiredError, fetchTables } from "./source";
 import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
@@ -179,6 +168,29 @@ export default function RtmsApp() {
           </div>
         )}
 
+        {data && data.orphanReports.length > 0 && (
+          <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              <b>{data.orphanReports.length} result report{data.orphanReports.length === 1 ? "" : "s"} not counted:</b> their
+              test plan is no longer in Test_Plan (most likely deleted in IOsense) ·{" "}
+              {Object.entries(
+                data.orphanReports.reduce<Record<string, number>>((m, id) => ((m[categoryOf(id)] = (m[categoryOf(id)] ?? 0) + 1), m), {})
+              )
+                .sort((x, y) => y[1] - x[1])
+                .map(([c, n]) => `${c} ${n}`)
+                .join(", ")}
+            </span>
+          </div>
+        )}
+
+        {data && data.warnings.length > 0 && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{data.warnings.join(" ")}</span>
+          </div>
+        )}
+
         {data &&
           (openCategory ? (
             <CategoryDashboard
@@ -214,13 +226,16 @@ export default function RtmsApp() {
               <KpiCards kpis={kpis} active={activeKpi} onSelect={onSelectKpi} />
 
               {tab === "status" ? (
-                <TestStatusTab
-                  plans={plans}
-                  onOpenCategory={setOpenCategory}
-                  onOpen={setOpenPlan}
-                  activeKpi={activeKpi}
-                  selectNonce={focusNonce}
-                />
+                <>
+                  <TestStatusTab
+                    plans={plans}
+                    onOpenCategory={setOpenCategory}
+                    onOpen={setOpenPlan}
+                    activeKpi={activeKpi}
+                    selectNonce={focusNonce}
+                  />
+                  <RunningTests runs={filterRuns(data.runs, filters)} plans={all} asOf={asOf} onOpen={setOpenPlan} />
+                </>
               ) : (
                 <TimelineRiskTab
                   plans={plans}

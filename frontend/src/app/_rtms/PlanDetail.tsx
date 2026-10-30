@@ -235,6 +235,7 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                         <div className="font-semibold text-slate-700">{r.testName || r.itemId}</div>
                         <div className="text-[13px] text-slate-500">
                           {[
+                            r.deviceName,
                             r.inspector,
                             r.start && `${fmtDate(r.start)} → ${r.end ? fmtDate(r.end) : "now"}`,
                             r.end
@@ -250,8 +251,19 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                         </div>
                       </div>
                       <span
+                        title={
+                          r.loggedStatus && r.loggedStatus !== r.status
+                            ? `Log record says "${r.loggedStatus}"; shown as ${r.status} from its times and uploaded results`
+                            : undefined
+                        }
                         className={`shrink-0 rounded-md px-1.5 py-0.5 text-[13px] font-bold ${
-                          r.overPlan ? "bg-red-50 text-red-600" : r.running ? "bg-blue-50 text-blue-700" : "bg-green-50 text-green-700"
+                          r.overPlan
+                            ? "bg-red-50 text-red-600"
+                            : r.running
+                            ? "bg-blue-50 text-blue-700"
+                            : r.status === "Not Started"
+                            ? "bg-slate-100 text-slate-600"
+                            : "bg-green-50 text-green-700"
                         }`}
                       >
                         {r.status}

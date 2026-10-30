@@ -1,6 +1,6 @@
 // IOsense data source. Table rows keep the getRows3 shape ({devID, data{D0..}, createdAt}),
 // so live data and the exported snapshot go through the same adapter in data.ts.
-import { DEVICES, ENDPOINTS, IOSENSE, TABLE_DEVICES } from "./iosense.config";
+import { ENDPOINTS, IOSENSE, TABLE_DEVICES, TEST_LOG_DEVICES } from "./iosense.config";
 import { getToken, iosenseError } from "./auth";
 
 export type TableId = (typeof TABLE_DEVICES)[number]["devID"];
@@ -11,9 +11,10 @@ export interface TableRow {
   createdAt?: string;
 }
 
-// Test run log (ENDPOINTS.testLogs, devID Non_Chamber_Tests)
+// Test run log (ENDPOINTS.testLogs) from Non_Chamber_Tests or a chamber
 export interface TestLogRow {
   _id: string;
+  devID?: string; // Non_Chamber_Tests or a chamber (LGPLC_*)
   planId: string;
   itemId: string;
   testName?: string;
@@ -31,6 +32,7 @@ export interface TableSet {
   source: "snapshot" | "live";
   tables: Record<TableId, TableRow[]>;
   logs: TestLogRow[];
+  warnings: string[];
 }
 
 export class AuthRequiredError extends Error {
@@ -55,7 +57,7 @@ async function fetchSnapshot(): Promise<TableSet> {
     if (!Array.isArray(s.tables[devID])) throw new Error(`Snapshot is missing the ${devID} table`);
     tables[devID] = s.tables[devID] as TableRow[];
   }
-  return { asOf: new Date(s.exportedAt), source: "snapshot", tables, logs: s.logs ?? [] };
+  return { asOf: new Date(s.exportedAt), source: "snapshot", tables, logs: s.logs ?? [], warnings: [] };
 }
 
 // ── live ────────────────────────────────────────────────────────────────────
@@ -114,17 +116,17 @@ function getTableRows(devID: string, token: string) {
   }, limit);
 }
 
-function getTestLogs(token: string, asOf: Date) {
+function getTestLogs(devID: string, token: string, asOf: Date) {
   const limit = IOSENSE.pageSize;
   const window = {
     startTime: new Date(asOf.getTime() - IOSENSE.testLogDays * 86400000).toISOString(),
     endTime: asOf.toISOString(),
-    devID: DEVICES.nonChamberTests.devID,
+    devID,
     search: {},
   };
   return allPages(async (page) => {
     const d = await put<{ totalCount: number; data: TestLogRow[] }>(ENDPOINTS.testLogs(page, limit), window, token);
-    return { total: d.totalCount, rows: d.data ?? [] };
+    return { total: d.totalCount, rows: (d.data ?? []).map((r) => ({ ...r, devID: r.devID ?? devID })) };
   }, limit);
 }
 
@@ -132,10 +134,17 @@ async function fetchLive(): Promise<TableSet> {
   const token = getToken();
   if (!token) throw new AuthRequiredError();
   const asOf = new Date();
-  const [logs, ...rows] = await Promise.all([
-    getTestLogs(token, asOf),
-    ...TABLE_DEVICES.map((d) => getTableRows(d.devID, token)),
+  const [logResults, rows] = await Promise.all([
+    Promise.allSettled(TEST_LOG_DEVICES.map((d) => getTestLogs(d.devID, token, asOf))),
+    Promise.all(TABLE_DEVICES.map((d) => getTableRows(d.devID, token))),
   ]);
+  // One unreachable chamber should not hide the rest; a rejected session still signs out.
+  const auth = logResults.find((r) => r.status === "rejected" && r.reason instanceof AuthRequiredError);
+  if (auth?.status === "rejected") throw auth.reason;
+  const warnings = logResults.flatMap((r, i) =>
+    r.status === "rejected" ? [`Test runs for ${TEST_LOG_DEVICES[i].name} could not be loaded (${r.reason instanceof Error ? r.reason.message : r.reason}).`] : []
+  );
+  const logs = logResults.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   const tables = Object.fromEntries(TABLE_DEVICES.map((d, i) => [d.devID, rows[i]])) as Record<TableId, TableRow[]>;
-  return { asOf, source: "live", tables, logs };
+  return { asOf, source: "live", tables, logs, warnings };
 }

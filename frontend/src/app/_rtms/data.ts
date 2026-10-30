@@ -5,7 +5,7 @@
 // Device and sensor ids come from iosense.config.ts.
 // ──────────────────────────────────────────────────────────────────────────
 import type { TableRow, TableSet } from "./source";
-import { DEVICES } from "./iosense.config";
+import { DEVICES, TEST_LOG_DEVICES } from "./iosense.config";
 
 const TP = DEVICES.testPlan.sensors;
 const TI = DEVICES.testItem.sensors;
@@ -38,12 +38,16 @@ export interface TestRun {
   inspector: string;
   start: Date | null;
   end: Date | null;
-  status: string;
+  status: string; // what the dashboard shows (see runStatus)
+  loggedStatus: string; // status field as stored on the log record
   running: boolean;
   samplesTested: string;
   samplesDestroyed: number | null;
   plannedHours: number | null;
   overPlan: boolean; // ran (or has been running) longer than its planned duration
+  deviceId: string; // Non_Chamber_Tests or a chamber device
+  deviceName: string; // "Chamber 1", "Non-chamber", …
+  dueAt: Date | null; // planned end while the run is in progress
 }
 
 export interface TestItem {
@@ -107,6 +111,9 @@ export interface Dataset {
   knownStages: { plan: string[]; report: string[] };
   // Open items whose sign-off history is absent from the data, so their stage may be stale.
   missingHistory: { plans: number; reports: number };
+  runs: TestRun[]; // every test run from Non_Chamber_Tests and the chambers, newest first
+  warnings: string[]; // devices whose data could not be loaded
+  orphanReports: string[]; // live only: plan ids of result reports with no Test_Plan row (not counted)
 }
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -239,6 +246,25 @@ function buildSteps(
   });
 }
 
+// A run's stored status is not kept up to date: records ended hours ago still say "Not Started",
+// while an "In Progress" run carries its planned end as endDateTime. IOsense itself shows such
+// a past "Not Started" run as Completed, so read it the same way:
+//   results uploaded for the item → Completed; explicit Completed/aborted → as stored;
+//   "Not Started" (or blank) → by its times; "In Progress" → in progress, late once past its end.
+export function runStatus(logged: string, start: Date | null, end: Date | null, asOf: Date, resultUploaded: boolean) {
+  const closed = /complete|done|finished|abort|cancel/i.test(logged);
+  let status: string;
+  if (closed) status = logged;
+  else if (resultUploaded) status = "Completed";
+  else if (/progress|running|started/i.test(logged) && !/not\s*started/i.test(logged)) status = "In Progress";
+  else if (start && start > asOf) status = "Not Started";
+  else if (end && end <= asOf) status = "Completed";
+  else if (start) status = "In Progress";
+  else status = logged || "Not Started";
+  const running = status === "In Progress";
+  return { status, running, loggedStatus: logged };
+}
+
 // ── adapter: IOsense tables → lifecycle records ─────────────────────────────
 export function buildDataset(set: TableSet): Dataset {
   const { tables, asOf } = set;
@@ -250,14 +276,15 @@ export function buildDataset(set: TableSet): Dataset {
     reportApprovals.set(a.planId, [...(reportApprovals.get(a.planId) ?? []), a])
   );
 
+  const resultItemIds = new Set(tables[DEVICES.resultUpload.devID].map((r) => str(r.data[RU.itemId])).filter(Boolean));
   const runs = byPlan(
     set.logs.map((l): TestRun => {
       const start = l.startDateTime ? new Date(l.startDateTime) : null;
       const end = l.endDateTime ? new Date(l.endDateTime) : null;
-      const status = str(l.status) || (end ? "Completed" : "Running");
-      const running = !/complete/i.test(status) && !end;
+      const { status, running, loggedStatus } = runStatus(str(l.status), start, end, asOf, resultItemIds.has(str(l.itemId)));
       const plannedHours = num(l.plannedDuration);
-      const ranHours = start ? ((end ?? asOf).getTime() - start.getTime()) / 3600000 : null;
+      const ranHours = start ? ((running ? asOf : end ?? asOf).getTime() - start.getTime()) / 3600000 : null;
+      const deviceId = str(l.devID) || DEVICES.nonChamberTests.devID;
       return {
         id: l._id,
         planId: str(l.planId),
@@ -267,11 +294,17 @@ export function buildDataset(set: TableSet): Dataset {
         start,
         end,
         status,
+        loggedStatus,
         running,
         samplesTested: str(l.sampleQuantityTested),
         samplesDestroyed: num(l.sampleQuantityDestroyed),
         plannedHours: plannedHours && plannedHours > 0 ? plannedHours : null,
-        overPlan: !!plannedHours && plannedHours > 0 && ranHours !== null && ranHours > plannedHours,
+        overPlan:
+          (!!plannedHours && plannedHours > 0 && ranHours !== null && ranHours > plannedHours) ||
+          (running && !!end && end < asOf),
+        deviceId,
+        deviceName: TEST_LOG_DEVICES.find((d) => d.devID === deviceId)?.name ?? deviceId,
+        dueAt: running ? end : null,
       };
     })
   );
@@ -354,10 +387,15 @@ export function buildDataset(set: TableSet): Dataset {
 
   const planRows = new Map<string, TableRow>();
   tables[DEVICES.testPlan.devID].forEach((r) => planRows.set(str(r.data[TP.id]), r));
-  // A result report proves its plan exists even when the plan row is outside the export.
   const reportRows = new Map<string, TableRow>();
   tables[DEVICES.resultPlan.devID].forEach((r) => reportRows.set(str(r.data[RP.planId]), r));
-  const ids = new Set([...planRows.keys(), ...reports.keys()].filter(Boolean));
+  // Live Test_Plan is complete, so a report whose plan row is missing points at a plan that no longer
+  // exists (deleted in IOsense); count those reports instead of the plans. A snapshot export is partial,
+  // so there the report stands in for its plan.
+  const orphanReports = set.source === "live" ? [...reports.keys()].filter((id) => id && !planRows.has(id)) : [];
+  const ids = new Set(
+    [...planRows.keys(), ...(set.source === "live" ? [] : [...reports.keys()])].filter(Boolean)
+  );
 
   const plans: TestPlan[] = [];
   for (const id of ids) {
@@ -452,7 +490,8 @@ export function buildDataset(set: TableSet): Dataset {
     plans: plans.filter((p) => p.phase === "Plan Approval" && !planApprovals.has(p.id) && p.planSteps[0]?.state !== "current").length,
     reports: plans.filter((p) => p.phase === "Report Approval" && p.report && !reportApprovals.has(p.report.id)).length,
   };
-  return { asOf, source: set.source, plans, knownStages, missingHistory };
+  const allRuns = [...runs.values()].flat().sort((a, b) => (b.start?.getTime() ?? 0) - (a.start?.getTime() ?? 0));
+  return { asOf, source: set.source, plans, knownStages, missingHistory, runs: allRuns, warnings: set.warnings, orphanReports };
 }
 
 const stageKey = (s: string) => s.replace(/_/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -564,6 +603,15 @@ export interface Filters {
 }
 
 export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", range: { preset: "all" }, includeTest: false };
+
+// Runs follow the category and test-data filters through their plan id.
+export function filterRuns(runs: TestRun[], f: Filters): TestRun[] {
+  return runs.filter((r) => {
+    if (!f.includeTest && isTestCategoryCode(r.planId)) return false;
+    if (f.category !== "All" && categoryOf(r.planId) !== f.category) return false;
+    return true;
+  });
+}
 
 export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date, known?: Set<string>): TestPlan[] {
   const { from, to } = resolveRange(f.range, asOf);

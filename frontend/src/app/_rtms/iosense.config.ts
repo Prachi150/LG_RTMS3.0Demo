@@ -183,6 +183,29 @@ export const DEVICES = {
   },
 } as const;
 
+// Test chambers (machine devices like Non_Chamber_Tests, one run log each), from the devices list
+// on the LG server. The *_clone and Dummy_Chamber_* devices are left out.
+export const CHAMBERS = [
+  { devID: "LGPLC_J1", name: "Chamber 1" },
+  { devID: "LGPLC_K1", name: "Chamber 4" },
+  { devID: "LGPLC_H1", name: "Chamber 5" },
+  { devID: "LGPLC_E1", name: "Chamber 7" },
+  { devID: "LGPLC_N1", name: "Chamber 8" },
+  { devID: "LGPLC_M1", name: "Chamber 9" },
+  { devID: "LGPLC_L1", name: "Chamber 11" },
+  { devID: "LGPLC_A1", name: "Chamber 12" },
+  { devID: "LGPLC_G1", name: "Chamber B" },
+  { devID: "LGPLC_D1", name: "Chamber C" },
+  { devID: "LGPLC_B1", name: "Chamber D" },
+  { devID: "LGPLC_C1", name: "Chamber F" },
+] as const;
+
+// Every device whose run log is read through ENDPOINTS.testLogs.
+export const TEST_LOG_DEVICES: readonly { devID: string; name: string }[] = [
+  { devID: DEVICES.nonChamberTests.devID, name: "Non-chamber" },
+  ...CHAMBERS,
+];
+
 export const TABLE_DEVICES = [
   DEVICES.testPlan,
   DEVICES.testPlanApproval,

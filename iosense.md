@@ -27,7 +27,7 @@ All device IDs, sensor IDs and endpoints are hardcoded in one place: `frontend/s
 
 On load it reads (all `PUT`, read-only):
 - each of the six tables through `getRows3`, 200 rows per page, fetching the remaining pages 4 at a time;
-- test run logs for the last `NEXT_PUBLIC_RTMS_TESTLOG_DAYS` days through `LGEC/testLogs`.
+- test run logs for the last `NEXT_PUBLIC_RTMS_TESTLOG_DAYS` days through `LGEC/testLogs`, once for Non_Chamber_Tests and once per chamber (13 devices).
 
 **Verified** against a local stand-in server that replays the recorded responses through the same contracts (paging, 401 handling, CORS preflight). The real server has not been called yet.
 
@@ -63,6 +63,31 @@ The Test_Item (200) and Result_Plan (200) exports are bigger than the approval e
 
 Result_Plan also contains test-category plans (`LG_REL_TESTINGCATEGORY2_*`, `…3_*`, `LG_MP_TESTINGCATEGORY2_*`). They are shown as "Testing Category 2/3".
 
+## Test chambers (test runs)
+
+Chamber tests are logged on the chamber's own device, not on Non_Chamber_Tests. The dashboard reads each chamber's run log with the same `LGEC/testLogs` call (body `devID` = the chamber), all in parallel. The list is `CHAMBERS` in `iosense.config.ts`, taken from the devices list on 30 Oct 2026:
+
+| devID | Name | devID | Name |
+|---|---|---|---|
+| LGPLC_J1 | Chamber 1 | LGPLC_L1 | Chamber 11 |
+| LGPLC_K1 | Chamber 4 | LGPLC_A1 | Chamber 12 |
+| LGPLC_H1 | Chamber 5 | LGPLC_G1 | Chamber B |
+| LGPLC_E1 | Chamber 7 | LGPLC_D1 | Chamber C |
+| LGPLC_N1 | Chamber 8 | LGPLC_B1 | Chamber D |
+| LGPLC_M1 | Chamber 9 | LGPLC_C1 | Chamber F |
+
+Left out: the `LGPLC_*_clone` devices and `Dummy_Chamber_*`. Add a chamber by adding one line to `CHAMBERS`.
+
+- **A run's stored `status` is not kept up to date.** WP-717's Burst Test is still "Not Started" on its log record, although it ran 08 Oct 09:54–16:27 and its results are uploaded. IOsense's own plan page shows it Completed. The dashboard reads runs the same way (`runStatus` in `data.ts`):
+  1. results uploaded for the test item → Completed;
+  2. stored Completed / aborted / cancelled → as stored;
+  3. stored "In Progress" → In Progress, flagged "past planned end" once beyond `endDateTime`, which is the planned end while running;
+  4. stored "Not Started" or blank → by its times: before the start = Not Started; inside the window = In Progress; after the end = Completed.
+
+  When the shown status differs from the stored one, the plan detail says so in a tooltip.
+- If one chamber's log fails to load, the dashboard shows a warning and still loads the rest. A rejected session still signs out.
+- In-progress runs are listed in **Tests Running Now** on the Lifecycle Status tab, late runs first. Clicking a run opens its plan.
+
 ## Non_Chamber_Tests (test runs)
 
 A machine device (type "Environmental Chamber Test Machine", deviceformat "Format 2", limits: temperature 35–55, humidity 35–60), not a custom table. The dashboard reads its run history through `LGEC/testLogs`, which returns named fields. Each field maps to a device sensor:
@@ -85,6 +110,7 @@ A run is flagged "over plan" when its duration exceeds Planned Duration. In the 
 ## Interpretation rules (confirm with the platform team)
 
 - **Current stage label lags one step.** "Under Approval : X" keeps naming stage X after X has approved. The dashboard treats a stage with an `APPROVED` record as done and moves on to the next stage in the Stages/Approvers JSON. When none remain, the plan is in Testing, or the result report is Completed.
+- **Which plans count.** Live: every Test_Plan row, and nothing else. A Result_Plan row whose plan has no Test_Plan row points at a plan that no longer exists (most likely deleted in IOsense). Those reports are not counted; a notice lists how many, per category. Snapshot: the Test_Plan export is partial, so such a report stands in for its plan (the plan detail says so).
 - **Lifecycle phase** comes from the status text (`Test Plan Rejected`, `Test Plan Under Approval`, `Result Report Under Approval`). A plan with a Result_Plan row is in Report Approval or Completed, even when its Test_Plan row is missing from the export.
 - **Waiting time** is measured from the last approval (`createdAt`) or, if there isn't one, from upload/request time. CSV exports carry no `createdAt`, so the wait is overstated for rows that only came from CSV.
 - **Wait target** is 7 days (`WAIT_TARGET_DAYS` in `data.ts`). It's a placeholder until the lab sets one.
