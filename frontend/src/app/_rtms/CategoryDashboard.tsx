@@ -22,7 +22,8 @@ import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import InsightsBar from "./InsightsBar";
 import StatusPanel from "./StatusPanel";
 import { TAB_ITEMS, Tab } from "./TopBar";
-import { DateRangePicker, FilterSelect, Segmented } from "./controls";
+import { FilterSelect, Segmented } from "./controls";
+import DateRangePicker from "./DateRangePicker";
 
 const KPI_FOCUS: Partial<Record<KpiId, RiskFocus>> = {
   overdue: "waiting",

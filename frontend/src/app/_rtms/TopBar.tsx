@@ -1,6 +1,7 @@
 import { LayoutGrid, TrendingUp, RotateCcw, RefreshCw } from "lucide-react";
 import { DEFAULT_FILTERS, Filters, fmtDateTime } from "./data";
-import { DateRangePicker, FilterSelect, Option, Segmented, Toggle } from "./controls";
+import { FilterSelect, Option, Segmented, Toggle } from "./controls";
+import DateRangePicker from "./DateRangePicker";
 
 export type Tab = "status" | "timeline";
 

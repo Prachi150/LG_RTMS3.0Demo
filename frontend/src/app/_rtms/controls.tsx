@@ -1,9 +1,8 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { CalendarRange, Check, ChevronDown, Search } from "lucide-react";
-import { DateRange, RANGE_PRESETS, resolveRange } from "./data";
+import { Check, ChevronDown, Search } from "lucide-react";
 
 // Closes a popover on outside click or Escape.
-function usePopover() {
+export function usePopover() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -20,9 +19,9 @@ function usePopover() {
   return { open, setOpen, ref };
 }
 
-const TRIGGER =
+export const TRIGGER =
   "flex h-9 items-center gap-2 rounded-lg border bg-white px-3 text-[13px] text-slate-700 transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40";
-const PANEL = "absolute left-0 top-full z-30 mt-1.5 rounded-xl border border-slate-200 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14)]";
+export const PANEL = "absolute left-0 top-full z-30 mt-1.5 rounded-xl border border-slate-200 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14)]";
 
 export interface Option {
   value: string;
@@ -132,120 +131,6 @@ export function FilterSelect({
             })}
             {shown.length === 1 && q && <li className="px-2.5 py-3 text-[13px] text-slate-500">No match for “{q}”</li>}
           </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// <input type="datetime-local"> wants local "YYYY-MM-DDTHH:mm".
-const toLocalInput = (ms: number) => {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-};
-const fmt = (ms: number) =>
-  new Date(ms).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-
-export function rangeLabel(r: DateRange, asOf: Date) {
-  if (r.preset !== "custom") return RANGE_PRESETS.find((p) => p.id === r.preset)?.label ?? "All time";
-  const { from, to } = resolveRange(r, asOf);
-  if (from && to) return `${fmt(from)} – ${fmt(to)}`;
-  return from ? `From ${fmt(from)}` : to ? `Until ${fmt(to)}` : "All time";
-}
-
-export function DateRangePicker({ value, onChange, asOf }: { value: DateRange; onChange: (r: DateRange) => void; asOf: Date }) {
-  const { open, setOpen, ref } = usePopover();
-  const resolved = resolveRange(value, asOf);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-
-  const openPanel = () => {
-    // Seed the custom fields from whatever is active, so tweaking a preset is one edit.
-    const end = resolved.to ?? asOf.getTime();
-    setFrom(toLocalInput(resolved.from ?? end - 30 * 86400000));
-    setTo(toLocalInput(end));
-    setOpen(true);
-  };
-  const fromMs = from ? new Date(from).getTime() : NaN;
-  const toMs = to ? new Date(to).getTime() : NaN;
-  const invalid = !Number.isFinite(fromMs) || !Number.isFinite(toMs) || fromMs > toMs;
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => (open ? setOpen(false) : openPanel())}
-        aria-expanded={open}
-        className={`${TRIGGER} ${value.preset !== "all" ? "border-slate-400" : "border-slate-200"}`}
-      >
-        <CalendarRange className="h-4 w-4 text-slate-500" />
-        <span className="text-slate-500">Submitted</span>
-        <span className="max-w-[300px] truncate font-semibold text-slate-900">{rangeLabel(value, asOf)}</span>
-        <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
-      </button>
-
-      {open && (
-        <div className={`${PANEL} flex w-[min(540px,calc(100vw-2rem))] flex-col sm:flex-row`}>
-          <ul className="flex flex-wrap gap-1 border-b border-slate-100 p-2 sm:w-44 sm:flex-col sm:flex-nowrap sm:border-b-0 sm:border-r">
-            {RANGE_PRESETS.map((p) => (
-              <li key={p.id}>
-                <button
-                  onClick={() => {
-                    onChange({ preset: p.id });
-                    setOpen(false);
-                  }}
-                  className={`w-full rounded-lg px-3 py-2 text-left text-[13px] transition ${
-                    value.preset === p.id ? "bg-slate-900 font-semibold text-white" : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <form
-            className="flex flex-1 flex-col gap-3 p-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (invalid) return;
-              onChange({ preset: "custom", from: fromMs, to: toMs });
-              setOpen(false);
-            }}
-          >
-            <p className="text-sm font-semibold text-slate-900">Custom range</p>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-              From
-              <input
-                type="datetime-local"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 px-2.5 text-[13px] font-normal text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-              To
-              <input
-                type="datetime-local"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 px-2.5 text-[13px] font-normal text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-            </label>
-            {fromMs > toMs && <p className="text-xs font-medium text-red-700">“From” must be before “To”.</p>}
-            <div className="mt-auto flex justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setOpen(false)} className="h-9 rounded-lg px-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-100">
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={invalid}
-                className="h-9 rounded-lg bg-slate-900 px-4 text-[13px] font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Apply range
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>

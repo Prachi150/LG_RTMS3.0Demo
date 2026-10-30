@@ -475,30 +475,82 @@ function stageCanon(labels: (string | null | undefined)[]) {
 }
 
 // ── Filters ────────────────────────────────────────────────────────────────
-export type RangePreset = "all" | "today" | "7d" | "30d" | "90d" | "month" | "custom";
+export type RangePreset =
+  | "all"
+  | "today"
+  | "yesterday"
+  | "thisWeek"
+  | "lastWeek"
+  | "7d"
+  | "thisMonth"
+  | "lastMonth"
+  | "30d"
+  | "90d"
+  | "12m"
+  | "thisYear"
+  | "lastYear"
+  | "custom";
 export interface DateRange {
   preset: RangePreset;
   from?: number; // epoch ms, custom only
   to?: number;
 }
 export const RANGE_PRESETS: { id: Exclude<RangePreset, "custom">; label: string }[] = [
-  { id: "all", label: "All time" },
+  { id: "all", label: "All Time" },
   { id: "today", label: "Today" },
-  { id: "7d", label: "Last 7 days" },
-  { id: "30d", label: "Last 30 days" },
-  { id: "90d", label: "Last 90 days" },
-  { id: "month", label: "This month" },
+  { id: "yesterday", label: "Yesterday" },
+  { id: "thisWeek", label: "This Week (Sun - Today)" },
+  { id: "lastWeek", label: "Last Week (Sun - Sat)" },
+  { id: "7d", label: "Last 7 Days" },
+  { id: "thisMonth", label: "This Month" },
+  { id: "lastMonth", label: "Last Month" },
+  { id: "30d", label: "Last 30 Days" },
+  { id: "90d", label: "Last 90 Days" },
+  { id: "12m", label: "Last 12 Months" },
+  { id: "thisYear", label: "This Year" },
+  { id: "lastYear", label: "Last Calendar Year" },
 ];
 
-// Presets count back from the data's as-of time, not the viewer's clock.
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const dayEnd = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+const shift = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
+
+// Presets are whole calendar days counted back from the data's as-of time, not the viewer's clock.
 export function resolveRange(r: DateRange, asOf: Date): { from: number | null; to: number | null } {
-  const end = asOf.getTime();
-  const days = { "7d": 7, "30d": 30, "90d": 90 } as Record<string, number>;
-  if (r.preset === "custom") return { from: r.from ?? null, to: r.to ?? null };
-  if (r.preset === "today") return { from: new Date(asOf).setHours(0, 0, 0, 0), to: end };
-  if (r.preset === "month") return { from: new Date(asOf.getFullYear(), asOf.getMonth(), 1).getTime(), to: end };
-  if (days[r.preset]) return { from: end - days[r.preset] * DAY_MS, to: end };
-  return { from: null, to: null };
+  const y = asOf.getFullYear();
+  const m = asOf.getMonth();
+  const today = dayEnd(asOf);
+  const sunday = shift(asOf, -asOf.getDay());
+  switch (r.preset) {
+    case "custom":
+      return { from: r.from ?? null, to: r.to ?? null };
+    case "today":
+      return { from: dayStart(asOf), to: today };
+    case "yesterday":
+      return { from: dayStart(shift(asOf, -1)), to: dayEnd(shift(asOf, -1)) };
+    case "thisWeek":
+      return { from: dayStart(sunday), to: today };
+    case "lastWeek":
+      return { from: dayStart(shift(sunday, -7)), to: dayEnd(shift(sunday, -1)) };
+    case "7d":
+      return { from: dayStart(shift(asOf, -6)), to: today };
+    case "thisMonth":
+      return { from: new Date(y, m, 1).getTime(), to: today };
+    case "lastMonth":
+      return { from: new Date(y, m - 1, 1).getTime(), to: dayEnd(new Date(y, m, 0)) };
+    case "30d":
+      return { from: dayStart(shift(asOf, -29)), to: today };
+    case "90d":
+      return { from: dayStart(shift(asOf, -89)), to: today };
+    case "12m":
+      return { from: dayStart(new Date(y - 1, m, asOf.getDate() + 1)), to: today };
+    case "thisYear":
+      return { from: new Date(y, 0, 1).getTime(), to: today };
+    case "lastYear":
+      return { from: new Date(y - 1, 0, 1).getTime(), to: dayEnd(new Date(y - 1, 11, 31)) };
+    default:
+      return { from: null, to: null };
+  }
 }
 
 export const UNRECOGNISED_STAGE = "__unrecognised__";
