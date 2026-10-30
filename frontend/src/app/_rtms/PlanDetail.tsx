@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Check, X, FileText, ExternalLink, Circle } from "lucide-react";
 import { Step, TestPlan, fmtDate, fmtDateTime, fmtDuration, fmtHours, progressOf, isOverdue } from "./data";
-import { ProgressBar, StatusBadge, WaitText } from "./ui";
+import { ProgressBar, StatusBadge, WaitPill } from "./ui";
 
 // ["OK","OK","NG"] → "OK ×2, NG"
 function summarise(remarks: string[]) {
@@ -11,7 +11,7 @@ function summarise(remarks: string[]) {
 }
 
 function Steps({ steps, empty }: { steps: Step[]; empty: string }) {
-  if (steps.length === 0) return <p className="text-xs text-slate-400">{empty}</p>;
+  if (steps.length === 0) return <p className="text-[13px] text-slate-500">{empty}</p>;
   return (
     <ol className="space-y-2">
       {steps.map((s) => (
@@ -23,7 +23,7 @@ function Steps({ steps, empty }: { steps: Step[]; empty: string }) {
                 : s.state === "current"
                 ? "bg-amber-100 text-amber-700"
                 : s.state === "rejected"
-                ? "bg-red-100 text-red-600"
+                ? "bg-slate-200 text-slate-700"
                 : "border border-slate-200 bg-white text-slate-300"
             }`}
           >
@@ -35,12 +35,12 @@ function Steps({ steps, empty }: { steps: Step[]; empty: string }) {
               <Circle className="h-2 w-2 fill-current" />
             )}
           </span>
-          <div className="min-w-0 text-xs">
+          <div className="min-w-0 text-[13px]">
             <div className="font-semibold text-slate-700">
               {s.stage}
-              {s.approvers.length > 0 && <span className="ml-1.5 font-normal text-slate-400">{s.approvers.join(", ")}</span>}
+              {s.approvers.length > 0 && <span className="ml-1.5 font-normal text-slate-500">{s.approvers.join(", ")}</span>}
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[13px] text-slate-500">
               {s.state === "approved"
                 ? [s.approvedBy ? `Approved by ${s.approvedBy}` : "Approved", s.at && fmtDateTime(s.at)].filter(Boolean).join(" · ")
                 : s.state === "current"
@@ -48,7 +48,7 @@ function Steps({ steps, empty }: { steps: Step[]; empty: string }) {
                 : s.state === "rejected"
                 ? "Rejected here"
                 : "Not reached"}
-              {s.remarks && <span className="text-slate-400"> · “{s.remarks}”</span>}
+              {s.remarks && <span className="text-slate-500"> · “{s.remarks}”</span>}
             </div>
           </div>
         </li>
@@ -88,25 +88,25 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" role="dialog" aria-modal="true" aria-labelledby="plan-title" onClick={onClose}>
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-[480px] flex-col overflow-hidden bg-[#eef1f5] shadow-[-12px_0_32px_rgba(15,23,42,0.18)]"
+        className="flex h-full w-full max-w-[540px] flex-col overflow-hidden bg-[#eef1f5] shadow-[-12px_0_32px_rgba(15,23,42,0.18)]"
       >
         <header className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 id="plan-title" className="text-sm font-extrabold text-slate-800">
+              <h2 id="plan-title" className="text-base font-bold text-slate-900">
                 {plan.id}
               </h2>
               <StatusBadge phase={plan.phase} />
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">{plan.name}</p>
+            <p className="mt-0.5 text-[13px] text-slate-500">{plan.name}</p>
             {plan.waitingDays !== null && (plan.phase === "Plan Approval" || plan.phase === "Report Approval") && (
               <div className="mt-1">
-                <WaitText days={plan.waitingDays} overdue={isOverdue(plan)} />
-                <span className="text-[10px] text-slate-400"> at {plan.stage}</span>
+                <WaitPill days={plan.waitingDays} overdue={isOverdue(plan)} />
+                <span className="text-[13px] text-slate-500"> waiting at {plan.stage}</span>
               </div>
             )}
           </div>
-          <button ref={closeRef} onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <button ref={closeRef} onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
             <X className="h-5 w-5" />
           </button>
         </header>
@@ -116,24 +116,24 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
               {facts.map(([k, v]) => (
                 <div key={k} className={k === "Change point" || k === "Part" ? "col-span-2" : ""}>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{k}</dt>
-                  <dd className="text-xs text-slate-700">{v || "—"}</dd>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{k}</dt>
+                  <dd className="text-[13px] text-slate-700">{v || "—"}</dd>
                 </div>
               ))}
             </dl>
             {plan.planRowMissing && (
-              <p className="mt-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-700">
+              <p className="mt-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[13px] text-amber-700">
                 This plan’s Test_Plan row is not in the current export; details come from its result report.
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               {plan.fileLink && (
-                <a href={plan.fileLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600">
+                <a href={plan.fileLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600">
                   <FileText className="h-3.5 w-3.5" /> Test plan file <ExternalLink className="h-3 w-3" />
                 </a>
               )}
               {plan.report?.link && (
-                <a href={plan.report.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600">
+                <a href={plan.report.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600">
                   <FileText className="h-3.5 w-3.5" /> Result report <ExternalLink className="h-3 w-3" />
                 </a>
               )}
@@ -141,14 +141,14 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
           </section>
 
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4">
-            <h3 className="mb-3 text-[13px] font-bold text-slate-800">1 · Test plan sign-off</h3>
+            <h3 className="mb-3 text-sm font-bold text-slate-900">1 · Test plan sign-off</h3>
             <Steps steps={plan.planSteps} empty="Stage list not available in the export." />
           </section>
 
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4">
             <div className="mb-3 flex items-baseline justify-between">
-              <h3 className="text-[13px] font-bold text-slate-800">2 · Testing &amp; result upload</h3>
-              <span className="text-[11px] font-semibold text-slate-500">
+              <h3 className="text-sm font-bold text-slate-900">2 · Testing &amp; result upload</h3>
+              <span className="text-[13px] font-semibold text-slate-500">
                 {pr.done}/{pr.total ?? "?"} tests done{pr.running > 0 && ` · ${pr.running} running`}
               </span>
             </div>
@@ -156,15 +156,15 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
             {plan.items.length > 0 ? (
               <ul className="mt-3 divide-y divide-slate-100">
                 {plan.items.map((i) => (
-                  <li key={i.id} className="flex items-start justify-between gap-3 py-2 text-xs">
+                  <li key={i.id} className="flex items-start justify-between gap-3 py-2 text-[13px]">
                     <div className="min-w-0">
                       <div className="font-semibold text-slate-700">{i.name || i.id}</div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[13px] text-slate-500">
                         {i.sampleQty && `${i.sampleQty} samples`}
                         {i.result?.overall && ` · ${i.result.overall}`}
                       </div>
                       {i.result && (i.result.remarks.length > 0 || i.result.images.length > 0) && (
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-slate-500">
                           {i.result.remarks.length > 0 && <span>Remarks: {summarise(i.result.remarks)}</span>}
                           {i.result.images.map((src, n) => (
                             <a
@@ -181,7 +181,7 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                       )}
                     </div>
                     <span
-                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[13px] font-bold ${
                         i.result
                           ? "bg-green-50 text-green-700"
                           : i.runs.some((r) => r.running)
@@ -197,17 +197,17 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-[11px] text-slate-400">Test item rows for this plan are not in the current export.</p>
+              <p className="mt-2 text-[13px] text-slate-500">Test item rows for this plan are not in the current export.</p>
             )}
             {plan.runs.length > 0 && (
               <div className="mt-3">
-                <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Test runs ({plan.runs.length})</h4>
+                <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Test runs ({plan.runs.length})</h4>
                 <ul className="divide-y divide-slate-100">
                   {plan.runs.map((r) => (
-                    <li key={r.id} className="flex items-start justify-between gap-3 py-2 text-xs">
+                    <li key={r.id} className="flex items-start justify-between gap-3 py-2 text-[13px]">
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-700">{r.testName || r.itemId}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[13px] text-slate-500">
                           {[
                             r.inspector,
                             r.start && `${fmtDate(r.start)} → ${r.end ? fmtDate(r.end) : "now"}`,
@@ -224,7 +224,7 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                         </div>
                       </div>
                       <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[13px] font-bold ${
                           r.overPlan ? "bg-red-50 text-red-600" : r.running ? "bg-blue-50 text-blue-700" : "bg-green-50 text-green-700"
                         }`}
                       >
@@ -239,16 +239,16 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
           </section>
 
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4">
-            <h3 className="mb-3 text-[13px] font-bold text-slate-800">3 · Result report sign-off</h3>
+            <h3 className="mb-3 text-sm font-bold text-slate-900">3 · Result report sign-off</h3>
             {plan.report ? (
               <>
-                <p className="mb-3 text-[11px] text-slate-500">
+                <p className="mb-3 text-[13px] text-slate-500">
                   Requested by {plan.report.requestedBy || "—"} · {fmtDateTime(plan.report.requestedAt)}
                 </p>
                 <Steps steps={plan.report.steps} empty="Approver list not available in the export." />
               </>
             ) : (
-              <p className="text-xs text-slate-400">No result report requested yet.</p>
+              <p className="text-[13px] text-slate-500">No result report requested yet.</p>
             )}
           </section>
         </div>

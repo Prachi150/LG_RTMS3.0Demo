@@ -1,63 +1,13 @@
-import { LayoutGrid, TrendingUp, RotateCcw, ChevronDown, Database, RefreshCw } from "lucide-react";
+import { LayoutGrid, TrendingUp, RotateCcw, RefreshCw } from "lucide-react";
 import { DEFAULT_FILTERS, Filters, fmtDateTime } from "./data";
+import { DateRangePicker, FilterSelect, Option, Segmented, Toggle } from "./controls";
 
 export type Tab = "status" | "timeline";
 
-export function Select({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: string[];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="relative shrink-0">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="max-w-[220px] appearance-none truncate rounded-lg border border-slate-200 bg-white py-1.5 pl-2.5 pr-7 text-xs font-medium text-slate-700 hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-100"
-      >
-        <option value="All">
-          {label}: All
-        </option>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {label}: {o}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-    </div>
-  );
-}
-
-export function RangeButtons({
-  value,
-  onChange,
-}: {
-  value: Filters["submittedWithin"];
-  onChange: (v: Filters["submittedWithin"]) => void;
-}) {
-  return (
-    <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-0.5" title="Submitted within">
-      {([0, 7, 30, 90] as const).map((v) => (
-        <button
-          key={v}
-          onClick={() => onChange(v)}
-          className={`rounded-md px-2.5 py-1 text-xs font-bold transition ${
-            value === v ? "bg-blue-600 text-white" : "text-slate-500 hover:bg-slate-100"
-          }`}
-        >
-          {v === 0 ? "All" : `${v}D`}
-        </button>
-      ))}
-    </div>
-  );
-}
+export const TAB_ITEMS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: "status", label: "Lifecycle Status", icon: <LayoutGrid className="h-4 w-4" /> },
+  { id: "timeline", label: "Approvals & Ageing", icon: <TrendingUp className="h-4 w-4" /> },
+];
 
 export default function TopBar({
   tab,
@@ -75,70 +25,67 @@ export default function TopBar({
   setTab: (t: Tab) => void;
   filters: Filters;
   setFilters: (f: Filters) => void;
-  categories: string[];
-  suppliers: string[];
-  stages: string[];
+  categories: Option[];
+  suppliers: Option[];
+  stages: Option[];
   asOf: Date;
   source: "snapshot" | "live";
   onRefresh?: () => void;
 }) {
-  const tabBtn = (id: Tab, icon: React.ReactNode, label: string) => (
-    <button
-      onClick={() => setTab(id)}
-      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-        tab === id ? "bg-blue-600 text-white shadow" : "text-slate-600 hover:bg-slate-100"
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
-  );
+  const dirty = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
 
   return (
-    <div className="flex items-center gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
-      <div className="flex shrink-0 items-center gap-1 rounded-lg bg-slate-50 p-1">
-        {tabBtn("status", <LayoutGrid className="h-4 w-4" />, "Lifecycle Status")}
-        {tabBtn("timeline", <TrendingUp className="h-4 w-4" />, "Approvals & Ageing")}
-      </div>
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
+      <Segmented value={tab} onChange={setTab} items={TAB_ITEMS} />
 
-      <RangeButtons value={filters.submittedWithin} onChange={(v) => setFilters({ ...filters, submittedWithin: v })} />
+      <div className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
 
-      <Select
+      <DateRangePicker value={filters.range} onChange={(range) => setFilters({ ...filters, range })} asOf={asOf} />
+      <FilterSelect
         label="Category"
         value={filters.category}
         options={categories}
         onChange={(v) => setFilters({ ...filters, category: v, supplier: "All" })}
       />
-      <Select label="Supplier" value={filters.supplier} options={suppliers} onChange={(v) => setFilters({ ...filters, supplier: v })} />
-      <Select label="Stage" value={filters.stage} options={stages} onChange={(v) => setFilters({ ...filters, stage: v })} />
-
-      <button
-        onClick={() => setFilters(DEFAULT_FILTERS)}
-        className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+      <FilterSelect label="Supplier" value={filters.supplier} options={suppliers} onChange={(v) => setFilters({ ...filters, supplier: v })} />
+      <FilterSelect label="Stage" value={filters.stage} options={stages} onChange={(v) => setFilters({ ...filters, stage: v })} />
+      <Toggle
+        checked={filters.includeTest}
+        onChange={(includeTest) => setFilters({ ...filters, includeTest, category: "All", supplier: "All", stage: "All" })}
       >
-        <RotateCcw className="h-3.5 w-3.5" />
-        Reset
-      </button>
+        Include test data
+      </Toggle>
 
-      <span
-        title={`Data as of ${fmtDateTime(asOf)}`}
-        className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-600"
-      >
-        <Database className="h-3.5 w-3.5" />
-        {source === "live"
-          ? `LIVE · ${asOf.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
-          : `SNAPSHOT · ${asOf.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}`}
-      </span>
-      {onRefresh && (
-        <button
-          onClick={onRefresh}
-          title="Reload from IOsense"
-          aria-label="Reload from IOsense"
-          className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+      <div className="ml-auto flex items-center gap-2">
+        {dirty && (
+          <button
+            onClick={() => setFilters(DEFAULT_FILTERS)}
+            className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Reset
+          </button>
+        )}
+        <span
+          title={`Data as of ${fmtDateTime(asOf)}`}
+          className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-[13px] font-semibold text-slate-700"
         >
-          <RefreshCw className="h-3.5 w-3.5" />
-        </button>
-      )}
+          <span className={`h-2 w-2 rounded-full ${source === "live" ? "bg-emerald-500" : "bg-slate-400"}`} />
+          {source === "live"
+            ? `Live · ${asOf.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
+            : `Snapshot · ${asOf.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}`}
+        </span>
+        {onRefresh && (
+          <button
+            onClick={onRefresh}
+            title="Reload from IOsense"
+            aria-label="Reload from IOsense"
+            className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

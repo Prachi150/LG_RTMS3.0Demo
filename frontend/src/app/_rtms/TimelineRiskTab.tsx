@@ -1,20 +1,25 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { useEffect, useRef, useState } from "react";
 import { Hourglass, XCircle } from "lucide-react";
-import { TestPlan, weeklyFlow, stageLoad, waitingQueue, fmtDate, isOverdue, WAIT_TARGET_DAYS } from "./data";
-import { Card, COLORS, StatusBadge, shortId } from "./ui";
+import { TestPlan, weeklyFlow, stageLoad, waitingQueue, fmtDate, isOverdue, WAIT_TARGET_DAYS, DateRange, resolveRange } from "./data";
+import { AXIS_TICK, Card, COLORS, EmptyRow, Pager, StatusBadge, TD, TH, TOOLTIP_STYLE, TR, WaitPill, shortId, usePaged } from "./ui";
 
 export type RiskFocus = "waiting" | "stages" | "rejected" | null;
+
+const STAGE_PAGE = 7;
+const TABLE_PAGE = 8;
 
 export default function TimelineRiskTab({
   plans,
   asOf,
+  range,
   onOpen,
   focus = null,
   focusNonce = 0,
 }: {
   plans: TestPlan[];
   asOf: Date;
+  range?: DateRange;
   onOpen: (p: TestPlan) => void;
   focus?: RiskFocus;
   focusNonce?: number;
@@ -35,127 +40,124 @@ export default function TimelineRiskTab({
     }
   }, [focus, focusNonce]);
 
-  const glowCls = (key: RiskFocus) => (glow === key ? "ring-2 ring-blue-400 ring-offset-2 transition" : "transition");
+  const glowCls = (key: RiskFocus) => (glow === key ? "ring-2 ring-slate-900 ring-offset-2 transition" : "transition");
 
-  const flow = weeklyFlow(plans, asOf);
+  const flow = weeklyFlow(plans, asOf, range ? resolveRange(range, asOf) : undefined);
   const stages = stageLoad(plans);
-  const queue = waitingQueue(plans).slice(0, 10);
-  const rejected = plans.filter((p) => p.phase === "Rejected");
   const maxStage = Math.max(1, ...stages.map((s) => s.count));
+  const stagePage = usePaged(stages, STAGE_PAGE);
+  const queue = usePaged(waitingQueue(plans), TABLE_PAGE);
+  const rejected = usePaged(plans.filter((p) => p.phase === "Rejected"), TABLE_PAGE);
+  const overdue = plans.filter(isOverdue).length;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="Weekly Intake" subtitle="Test plans submitted vs result reports requested, per week" className="lg:col-span-2">
-          <ResponsiveContainer width="100%" height={240}>
-            <LineChart data={flow} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef1f5" />
-              <XAxis dataKey="week" tick={{ fontSize: 11, fill: "#64748b" }} />
-              <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} allowDecimals={false} />
-              <Tooltip
-                contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }}
-                labelFormatter={(l) => `Week from ${l}`}
-              />
-              <Legend iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
-              <Line type="linear" dataKey="Plans submitted" stroke={COLORS.amber} strokeWidth={2.5} dot={{ r: 3 }} />
-              <Line type="linear" dataKey="Reports requested" stroke={COLORS.violet} strokeWidth={2.5} dot={{ r: 3 }} />
-            </LineChart>
-          </ResponsiveContainer>
+          <div className="min-h-[320px] flex-1">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={flow} margin={{ top: 8, right: 16, left: -14, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+                <XAxis dataKey="week" tick={AXIS_TICK} tickMargin={8} minTickGap={16} />
+                <YAxis tick={AXIS_TICK} allowDecimals={false} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(l) => `Week from ${l}`} />
+                <Legend iconType="plainline" verticalAlign="top" align="right" height={32} wrapperStyle={{ fontSize: 13 }} />
+                <Line type="monotone" dataKey="Plans submitted" stroke={COLORS.amber} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                <Line type="monotone" dataKey="Reports requested" stroke={COLORS.violet} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
         </Card>
 
         <div ref={stagesRef} className={`scroll-mt-24 rounded-2xl ${glowCls("stages")}`}>
-          <Card title="Waiting by Stage" subtitle="Open sign-offs per approval stage">
-            <div className="space-y-3 pt-2">
-              {stages.map((s) => (
-                <div key={`${s.kind}-${s.stage}`}>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="min-w-0 truncate font-semibold text-slate-600" title={s.approvers.join(", ")}>
-                      {s.stage}
-                      <span className="ml-1.5 text-[10px] font-medium text-slate-400">
-                        {s.kind === "Plan" ? "Test plan" : "Result report"}
-                        {s.approvers.length > 0 && ` · ${s.approvers.join(", ")}`}
-                      </span>
+          <Card title="Waiting by Stage" subtitle="Open sign-offs per approval stage" className="h-full">
+            <ul className="space-y-3.5">
+              {stagePage.rows.map((s) => (
+                <li key={`${s.kind}-${s.stage}`}>
+                  <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-[13px]" title={s.approvers.join(", ")}>
+                      <span className="font-semibold text-slate-900">{s.stage}</span>
+                      <span className="ml-1.5 text-slate-500">{s.kind === "Plan" ? "Test plan" : "Result report"}</span>
                     </span>
-                    <span className="ml-2 shrink-0 font-bold text-slate-700">
-                      {s.count}
-                      <span className="ml-1 text-[10px] font-medium text-slate-400">avg {s.avgDays}d</span>
+                    <span className="shrink-0 text-[13px] tabular-nums">
+                      <span className="font-bold text-slate-900">{s.count}</span>
+                      <span className="ml-1.5 text-slate-500">avg {s.avgDays}d</span>
                     </span>
                   </div>
-                  <div className="h-2.5 w-full rounded-full bg-slate-100">
+                  <div className="h-2 w-full rounded-full bg-slate-100">
                     <div
-                      className="h-2.5 rounded-full"
+                      className="h-2 rounded-full"
                       style={{ width: `${(s.count / maxStage) * 100}%`, background: s.kind === "Plan" ? COLORS.amber : COLORS.violet }}
                     />
                   </div>
-                </div>
+                </li>
               ))}
-              {stages.length === 0 && <div className="py-10 text-center text-sm text-slate-400">No open sign-offs</div>}
-            </div>
+            </ul>
+            {stages.length === 0 && <div className="py-14 text-center text-sm text-slate-500">No open sign-offs</div>}
+            <Pager {...stagePage} noun="stages" />
           </Card>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <div ref={waitingRef} className={`scroll-mt-24 rounded-2xl ${glowCls("waiting")}`}>
           <Card
             title="Longest Waiting"
             subtitle="Open sign-offs, oldest first — time since the last approval"
+            className="h-full"
             right={
-              <span className="flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 text-[11px] font-bold text-red-600">
-                <Hourglass className="h-3.5 w-3.5" />
-                {plans.filter(isOverdue).length} &gt; {WAIT_TARGET_DAYS}d
+              <span className="flex shrink-0 items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[13px] font-semibold text-red-700">
+                <Hourglass className="h-4 w-4" />
+                {overdue} over {WAIT_TARGET_DAYS}d
               </span>
             }
           >
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="text-[10px] uppercase tracking-wide text-slate-400">
-                  <th className="pb-2 font-semibold">Plan</th>
-                  <th className="pb-2 font-semibold">Waiting at</th>
-                  <th className="pb-2 font-semibold">Phase</th>
-                  <th className="pb-2 text-right font-semibold">Waiting</th>
-                </tr>
-              </thead>
-              <tbody>
-                {queue.map((p) => {
-                  const steps = p.phase === "Plan Approval" ? p.planSteps : p.report?.steps ?? [];
-                  const who = steps.find((s) => s.state === "current")?.approvers.join(", ");
-                  return (
-                    <tr key={p.id} onClick={() => onOpen(p)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50/60">
-                      <td className="py-2">
-                        <div className="font-bold text-slate-700" title={p.id}>
-                          {shortId(p.id)}
-                        </div>
-                        <div className="max-w-[180px] truncate text-[10px] text-slate-400">{p.partName || p.name}</div>
-                      </td>
-                      <td className="py-2">
-                        <div className="font-semibold text-slate-600">{p.stage ?? "—"}</div>
-                        {who && <div className="text-[10px] text-slate-400">{who}</div>}
-                      </td>
-                      <td className="py-2">
-                        <StatusBadge phase={p.phase} />
-                      </td>
-                      <td className="py-2 text-right">
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                            isOverdue(p) ? "bg-red-50 text-red-600" : "bg-slate-50 text-slate-600"
-                          }`}
-                        >
-                          {p.waitingDays === null ? "—" : `${p.waitingDays}d`}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {queue.length === 0 && (
+            <div className="-mx-1 overflow-x-auto">
+              <table className="w-full min-w-[560px] table-fixed text-left text-[13px]">
+                <colgroup>
+                  <col className="w-[34%]" />
+                  <col className="w-[30%]" />
+                  <col className="w-[22%]" />
+                  <col className="w-[14%]" />
+                </colgroup>
+                <thead className="bg-slate-50">
                   <tr>
-                    <td colSpan={4} className="py-10 text-center text-slate-400">
-                      Nothing waiting for sign-off
-                    </td>
+                    <th className={TH}>Plan</th>
+                    <th className={TH}>Waiting at</th>
+                    <th className={TH}>Phase</th>
+                    <th className={`${TH} text-right`}>Waiting</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {queue.rows.map((p) => {
+                    const steps = p.phase === "Plan Approval" ? p.planSteps : p.report?.steps ?? [];
+                    const who = steps.find((s) => s.state === "current")?.approvers.join(", ");
+                    return (
+                      <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
+                        <td className={TD}>
+                          <div className="font-bold text-slate-900" title={p.id}>
+                            {shortId(p.id)}
+                          </div>
+                          <div className="truncate text-slate-500">{p.partName || p.name}</div>
+                        </td>
+                        <td className={TD}>
+                          <div className="truncate font-semibold text-slate-800">{p.stage ?? "—"}</div>
+                          {who && <div className="truncate text-slate-500">{who}</div>}
+                        </td>
+                        <td className={TD}>
+                          <StatusBadge phase={p.phase} />
+                        </td>
+                        <td className={`${TD} text-right`}>
+                          <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {queue.total === 0 && <EmptyRow cols={4}>Nothing waiting for sign-off</EmptyRow>}
+                </tbody>
+              </table>
+            </div>
+            <Pager {...queue} noun="sign-offs" />
           </Card>
         </div>
 
@@ -163,45 +165,55 @@ export default function TimelineRiskTab({
           <Card
             title="Rejected Plans"
             subtitle="Sent back at sign-off — need resubmission"
+            className="h-full"
             right={
-              <span className="flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 text-[11px] font-bold text-red-600">
-                <XCircle className="h-3.5 w-3.5" />
-                {rejected.length}
+              <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[13px] font-semibold text-slate-700">
+                <XCircle className="h-4 w-4 text-slate-500" />
+                {rejected.total} rejected
               </span>
             }
           >
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="text-[10px] uppercase tracking-wide text-slate-400">
-                  <th className="pb-2 font-semibold">Plan</th>
-                  <th className="pb-2 font-semibold">Supplier</th>
-                  <th className="pb-2 font-semibold">Rejected at</th>
-                  <th className="pb-2 text-right font-semibold">Submitted</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rejected.map((p) => (
-                  <tr key={p.id} onClick={() => onOpen(p)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50/60">
-                    <td className="py-2">
-                      <div className="font-bold text-slate-700" title={p.id}>
-                        {shortId(p.id)}
-                      </div>
-                      <div className="max-w-[180px] truncate text-[10px] text-slate-400">{p.partName || p.name}</div>
-                    </td>
-                    <td className="py-2 text-slate-500">{p.supplier || "—"}</td>
-                    <td className="py-2 font-semibold text-red-600">{p.stage ?? "—"}</td>
-                    <td className="py-2 text-right font-semibold text-slate-600">{fmtDate(p.submittedAt)}</td>
-                  </tr>
-                ))}
-                {rejected.length === 0 && (
+            <div className="-mx-1 overflow-x-auto">
+              <table className="w-full min-w-[560px] table-fixed text-left text-[13px]">
+                <colgroup>
+                  <col className="w-[32%]" />
+                  <col className="w-[30%]" />
+                  <col className="w-[22%]" />
+                  <col className="w-[16%]" />
+                </colgroup>
+                <thead className="bg-slate-50">
                   <tr>
-                    <td colSpan={4} className="py-10 text-center text-slate-400">
-                      No rejected plans
-                    </td>
+                    <th className={TH}>Plan</th>
+                    <th className={TH}>Supplier</th>
+                    <th className={TH}>Rejected at</th>
+                    <th className={`${TH} text-right`}>Submitted</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rejected.rows.map((p) => (
+                    <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
+                      <td className={TD}>
+                        <div className="font-bold text-slate-900" title={p.id}>
+                          {shortId(p.id)}
+                        </div>
+                        <div className="truncate text-slate-500">{p.partName || p.name}</div>
+                      </td>
+                      <td className={TD}>
+                        <div className="truncate text-slate-700" title={p.supplier}>
+                          {p.supplier || "—"}
+                        </div>
+                      </td>
+                      <td className={TD}>
+                        <div className="truncate font-semibold text-slate-800">{p.stage ?? "—"}</div>
+                      </td>
+                      <td className={`${TD} text-right tabular-nums text-slate-700`}>{fmtDate(p.submittedAt)}</td>
+                    </tr>
+                  ))}
+                  {rejected.total === 0 && <EmptyRow cols={4}>No rejected plans</EmptyRow>}
+                </tbody>
+              </table>
+            </div>
+            <Pager {...rejected} noun="plans" />
           </Card>
         </div>
       </div>

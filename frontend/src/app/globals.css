@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #eef1f5;
-  --foreground: #171717;
+  --background: #f1f4f8;
+  --foreground: #0f172a;
 }
 
 @theme inline {
@@ -16,8 +16,21 @@ body {
   background: var(--background);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
-  /* scale the whole UI down ~15% (charts included) — like browser zoom 85% */
-  zoom: 0.85;
+  font-size: 14px;
+}
+
+::selection {
+  background: #c7d7f5;
+  color: #0f172a;
+}
+
+:focus-visible {
+  outline-color: #3b7ddd;
+}
+
+input[type="datetime-local"] {
+  color-scheme: light;
+  font-variant-numeric: tabular-nums;
 }
 
 /* thin scrollbars to match the dense dashboard look */

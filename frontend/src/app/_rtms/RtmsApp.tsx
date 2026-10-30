@@ -9,7 +9,19 @@ import TestStatusTab from "./TestStatusTab";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
-import { applyFilters, buildDataset, computeKpis, Dataset, DEFAULT_FILTERS, Filters, fmtDateTime, options, TestPlan } from "./data";
+import {
+  applyFilters,
+  buildDataset,
+  computeKpis,
+  countOptions,
+  Dataset,
+  DEFAULT_FILTERS,
+  Filters,
+  fmtDateTime,
+  knownStageSet,
+  stageOptions,
+  TestPlan,
+} from "./data";
 import { AuthRequiredError, fetchTables } from "./source";
 import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
@@ -68,9 +80,11 @@ export default function RtmsApp() {
   }, [attempt]);
 
   const data = load.status === "ready" ? load.data : null;
-  const all = useMemo(() => data?.plans ?? [], [data]);
+  // Dummy "test" categories stay out of every figure unless the switch is on.
+  const all = useMemo(() => (data?.plans ?? []).filter((p) => filters.includeTest || !p.testData), [data, filters.includeTest]);
   const asOf = useMemo(() => data?.asOf ?? new Date(0), [data]);
-  const plans = useMemo(() => applyFilters(all, filters, asOf), [all, filters, asOf]);
+  const known = useMemo(() => knownStageSet(data?.knownStages ?? { plan: [], report: [] }), [data]);
+  const plans = useMemo(() => applyFilters(all, filters, asOf, known), [all, filters, asOf, known]);
   const kpis = useMemo(() => computeKpis(plans, asOf), [plans, asOf]);
   const closePlan = useCallback(() => setOpenPlan(null), []);
   const reload = useCallback(() => {
@@ -96,31 +110,29 @@ export default function RtmsApp() {
   };
 
   return (
-    <div className="min-h-screen bg-[#eef1f5]">
+    <div className="min-h-screen bg-[var(--background)]">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1760px] items-center justify-between px-5 py-3">
-          <div className="flex items-center gap-3">
-            <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#A50034] text-sm font-extrabold text-white">LG</div>
-            <div>
-              <h1 className="text-[17px] font-extrabold leading-tight text-slate-800">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#A50034] text-sm font-extrabold text-white">LG</div>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold leading-tight text-slate-900">
                 RTMS 3.0 — Test Plan &amp; Result Report Tracking
               </h1>
-              <p className="text-xs text-slate-400">Reliability Test Management System · Senior Manager view</p>
+              <p className="truncate text-[13px] text-slate-500">Reliability Test Management System · Senior Manager view</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500 sm:block">
-              Faclon Labs · IOsense
-            </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden text-[13px] font-medium text-slate-500 md:block">Faclon Labs · IOsense</span>
             {IOSENSE.dataSource === "live" && load.status === "ready" && (
               <button
                 onClick={() => {
                   clearToken();
                   setLoad({ status: "signin" });
                 }}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[13px] font-semibold text-slate-700 hover:bg-slate-50"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-4 w-4" />
                 Sign out
               </button>
             )}
@@ -128,7 +140,7 @@ export default function RtmsApp() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1760px] space-y-4 px-5 py-5">
+      <main className="mx-auto max-w-[1600px] space-y-5 px-4 py-5 sm:px-6">
         {load.status === "loading" && (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-24 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -147,7 +159,7 @@ export default function RtmsApp() {
             </div>
             <button
               onClick={reload}
-              className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+              className="h-9 rounded-lg bg-slate-900 px-4 text-[13px] font-semibold text-white hover:bg-slate-800"
             >
               Try again
             </button>
@@ -172,6 +184,8 @@ export default function RtmsApp() {
             <CategoryDashboard
               allPlans={all}
               asOf={asOf}
+              knownStages={data.knownStages}
+              includeTest={filters.includeTest}
               category={openCategory}
               supplier={filters.supplier}
               onBack={() => setOpenCategory(null)}
@@ -184,12 +198,12 @@ export default function RtmsApp() {
                 setTab={setTab}
                 filters={filters}
                 setFilters={setFilters}
-                categories={options(all, (p) => p.category)}
-                suppliers={options(
+                categories={countOptions(all, (p) => p.category)}
+                suppliers={countOptions(
                   all.filter((p) => filters.category === "All" || p.category === filters.category),
                   (p) => p.supplier
                 )}
-                stages={options(all, (p) => p.stage)}
+                stages={stageOptions(all, data.knownStages)}
                 asOf={asOf}
                 source={data.source}
                 onRefresh={data.source === "live" ? reload : undefined}
@@ -208,13 +222,20 @@ export default function RtmsApp() {
                   selectNonce={focusNonce}
                 />
               ) : (
-                <TimelineRiskTab plans={plans} asOf={asOf} onOpen={setOpenPlan} focus={riskFocus} focusNonce={focusNonce} />
+                <TimelineRiskTab
+                  plans={plans}
+                  asOf={asOf}
+                  range={filters.range}
+                  onOpen={setOpenPlan}
+                  focus={riskFocus}
+                  focusNonce={focusNonce}
+                />
               )}
             </>
           ))}
 
         {data && !openCategory && (
-          <footer className="pb-6 pt-2 text-center text-[11px] text-slate-400">
+          <footer className="pb-6 pt-2 text-center text-[13px] text-slate-500">
             IOsense {data.source === "live" ? "live data" : `snapshot as of ${fmtDateTime(asOf)}`} · {plans.length} test plans in
             view · figures recompute live with filters
           </footer>

@@ -30,7 +30,7 @@ export default function SignIn({ message, onSignedIn }: { message?: string; onSi
           <KeyRound className="h-4 w-4" />
         </div>
         <div>
-          <h2 className="text-[15px] font-bold text-slate-800">Sign in with IOsense</h2>
+          <h2 className="text-base font-bold text-slate-800">Sign in with IOsense</h2>
           <p className="text-xs text-slate-400">{IOSENSE.apiUrl}</p>
         </div>
       </div>
@@ -59,14 +59,14 @@ export default function SignIn({ message, onSignedIn }: { message?: string; onSi
             className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs text-slate-700 placeholder:text-slate-400 focus:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-100"
           />
         </label>
-        <p className="text-[11px] leading-relaxed text-slate-500">
+        <p className="text-xs leading-relaxed text-slate-500">
           In IOsense open <b>Profile → Generate Token</b> and click <b>Sso Token Copy</b>. The token is exchanged for a
           session that stays in this browser tab only.
         </p>
         <button
           type="submit"
           disabled={!value.trim() || busy}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
         >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {busy ? "Signing in…" : "Sign in"}

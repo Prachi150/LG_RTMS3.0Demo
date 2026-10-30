@@ -95,12 +95,16 @@ export interface TestPlan {
   waitingSince: Date | null;
   waitingDays: number | null; // only while waiting on a sign-off or in testing
   planRowMissing: boolean;
+  testData: boolean; // dummy records created while setting IOsense up (Testing Category 2, Categorytest…)
 }
 
 export interface Dataset {
   asOf: Date;
   source: "snapshot" | "live";
   plans: TestPlan[];
+  // Stage names configured for a sign-off chain or seen on an approval record. A plan whose
+  // label is outside this set (a part name typed into the stage field, …) is "unrecognised".
+  knownStages: { plan: string[]; report: string[] };
   // Open items whose sign-off history is absent from the data, so their stage may be stale.
   missingHistory: { plans: number; reports: number };
 }
@@ -109,7 +113,7 @@ export interface Dataset {
 function str(v: unknown): string {
   if (v === null || v === undefined) return "";
   const s = String(v).trim();
-  return s === "N/A" || s === "None" || s === "null" || s === ":" ? "" : s;
+  return s === "N/A" || s === "None" || s === "null" || s === ":" || s === "NO_NEXT_STAGE" ? "" : s;
 }
 function num(v: unknown): number | null {
   const n = Number(str(v));
@@ -168,6 +172,9 @@ const SHORT: Record<string, string> = {
   "Testing Category 2": "Test 2",
   "Testing Category 3": "Test 3",
 };
+// Any category code containing TEST is a dummy category (TESTINGCATEGORY2, CATEGORYTEST, …).
+export const isTestCategoryCode = (planId: string) => /TEST/.test(planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1] ?? "");
+
 export function categoryOf(planId: string): string {
   const code = planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1];
   if (!code) return "Other";
@@ -413,42 +420,158 @@ export function buildDataset(set: TableSet): Dataset {
       waitingSince,
       waitingDays: waitingSince ? Math.max(0, Math.floor((asOf.getTime() - waitingSince.getTime()) / DAY_MS)) : null,
       planRowMissing: !row,
+      testData: isTestCategoryCode(id),
     });
   }
 
   plans.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0));
+
+  // One spelling per stage: "QA LAB", "QA Lab" and "qa  lab" all become the most common form.
+  const configKeys = (rows: TableRow[], key: string) => rows.flatMap((r) => Object.keys(obj(r.data[key]) ?? {}));
+  const planKnown = [...configKeys(tables[DEVICES.testPlan.devID], TP.stagesJson), ...[...planApprovals.values()].flat().map((a) => a.stage)];
+  const reportKnown = [...configKeys(tables[DEVICES.resultPlan.devID], RP.approversJson), ...[...reportApprovals.values()].flat().map((a) => a.stage)];
+  const canon = stageCanon([
+    ...planKnown,
+    ...reportKnown,
+    ...plans.flatMap((p) => [p.stage, ...p.planSteps.map((s) => s.stage), ...(p.report?.steps.map((s) => s.stage) ?? [])]),
+  ]);
+  for (const p of plans) {
+    p.stage = canon(p.stage);
+    p.planSteps.forEach((s) => (s.stage = canon(s.stage) ?? s.stage));
+    if (p.report) {
+      p.report.currentStage = canon(p.report.currentStage);
+      p.report.steps.forEach((s) => (s.stage = canon(s.stage) ?? s.stage));
+    }
+  }
+  const knownStages = {
+    plan: uniq(planKnown.map(canon)),
+    report: uniq(reportKnown.map(canon)),
+  };
+
   const missingHistory = {
     plans: plans.filter((p) => p.phase === "Plan Approval" && !planApprovals.has(p.id) && p.planSteps[0]?.state !== "current").length,
     reports: plans.filter((p) => p.phase === "Report Approval" && p.report && !reportApprovals.has(p.report.id)).length,
   };
-  return { asOf, source: set.source, plans, missingHistory };
+  return { asOf, source: set.source, plans, knownStages, missingHistory };
+}
+
+const stageKey = (s: string) => s.replace(/_/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+const uniq = (xs: (string | null)[]) => Array.from(new Set(xs.filter((x): x is string => !!x)));
+
+// Returns a mapper from any spelling of a stage to its most frequent spelling.
+function stageCanon(labels: (string | null | undefined)[]) {
+  const seen = new Map<string, Map<string, number>>();
+  for (const raw of labels) {
+    const l = raw ? raw.replace(/_/g, " ").replace(/\s+/g, " ").trim() : "";
+    if (!l) continue;
+    const k = stageKey(l);
+    const forms = seen.get(k) ?? new Map<string, number>();
+    forms.set(l, (forms.get(l) ?? 0) + 1);
+    seen.set(k, forms);
+  }
+  const best = new Map<string, string>();
+  seen.forEach((forms, k) => best.set(k, [...forms.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]));
+  return (s: string | null | undefined) => (s ? best.get(stageKey(s)) ?? null : null);
 }
 
 // ── Filters ────────────────────────────────────────────────────────────────
+export type RangePreset = "all" | "today" | "7d" | "30d" | "90d" | "month" | "custom";
+export interface DateRange {
+  preset: RangePreset;
+  from?: number; // epoch ms, custom only
+  to?: number;
+}
+export const RANGE_PRESETS: { id: Exclude<RangePreset, "custom">; label: string }[] = [
+  { id: "all", label: "All time" },
+  { id: "today", label: "Today" },
+  { id: "7d", label: "Last 7 days" },
+  { id: "30d", label: "Last 30 days" },
+  { id: "90d", label: "Last 90 days" },
+  { id: "month", label: "This month" },
+];
+
+// Presets count back from the data's as-of time, not the viewer's clock.
+export function resolveRange(r: DateRange, asOf: Date): { from: number | null; to: number | null } {
+  const end = asOf.getTime();
+  const days = { "7d": 7, "30d": 30, "90d": 90 } as Record<string, number>;
+  if (r.preset === "custom") return { from: r.from ?? null, to: r.to ?? null };
+  if (r.preset === "today") return { from: new Date(asOf).setHours(0, 0, 0, 0), to: end };
+  if (r.preset === "month") return { from: new Date(asOf.getFullYear(), asOf.getMonth(), 1).getTime(), to: end };
+  if (days[r.preset]) return { from: end - days[r.preset] * DAY_MS, to: end };
+  return { from: null, to: null };
+}
+
+export const UNRECOGNISED_STAGE = "__unrecognised__";
+
 export interface Filters {
   category: string | "All";
   supplier: string | "All";
-  stage: string | "All";
-  submittedWithin: 0 | 7 | 30 | 90; // 0 = any
+  stage: string | "All"; // or UNRECOGNISED_STAGE
+  range: DateRange;
+  includeTest: boolean;
 }
 
-export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", submittedWithin: 0 };
+export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", range: { preset: "all" }, includeTest: false };
 
-export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date): TestPlan[] {
+export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date, known?: Set<string>): TestPlan[] {
+  const { from, to } = resolveRange(f.range, asOf);
   return plans.filter((p) => {
+    if (!f.includeTest && p.testData) return false;
     if (f.category !== "All" && p.category !== f.category) return false;
     if (f.supplier !== "All" && p.supplier !== f.supplier) return false;
-    if (f.stage !== "All" && p.stage !== f.stage) return false;
-    if (f.submittedWithin) {
-      if (!p.submittedAt) return false;
-      if ((asOf.getTime() - p.submittedAt.getTime()) / DAY_MS > f.submittedWithin) return false;
+    if (f.stage === UNRECOGNISED_STAGE) {
+      if (!p.stage || !known || known.has(p.stage)) return false;
+    } else if (f.stage !== "All" && p.stage !== f.stage) return false;
+    if (from !== null || to !== null) {
+      const t = p.submittedAt?.getTime();
+      if (t === undefined) return false;
+      if (from !== null && t < from) return false;
+      if (to !== null && t > to) return false;
     }
     return true;
   });
 }
 
+export interface StageOption {
+  value: string;
+  label: string;
+  count: number;
+  group: string;
+}
+
+// Stage filter choices: recognised sign-off stages grouped by chain, with everything else folded into one entry.
+export function stageOptions(plans: TestPlan[], knownStages: Dataset["knownStages"]): StageOption[] {
+  const plan = new Set(knownStages.plan);
+  const report = new Set(knownStages.report);
+  const counts = new Map<string, number>();
+  let unrecognised = 0;
+  for (const p of plans) {
+    if (!p.stage) continue;
+    if (plan.has(p.stage) || report.has(p.stage)) counts.set(p.stage, (counts.get(p.stage) ?? 0) + 1);
+    else unrecognised++;
+  }
+  const order = (g: string) => (g === "Test plan sign-off" ? 0 : 1);
+  const out: StageOption[] = [...counts.entries()]
+    .map(([s, count]) => ({ value: s, label: s, count, group: plan.has(s) ? "Test plan sign-off" : "Result report sign-off" }))
+    .sort((a, b) => order(a.group) - order(b.group) || b.count - a.count || a.label.localeCompare(b.label));
+  if (unrecognised) out.push({ value: UNRECOGNISED_STAGE, label: "Unrecognised stage label", count: unrecognised, group: "Data quality" });
+  return out;
+}
+
+export const knownStageSet = (k: Dataset["knownStages"]) => new Set([...k.plan, ...k.report]);
+
 export const options = (plans: TestPlan[], pick: (p: TestPlan) => string | null) =>
   Array.from(new Set(plans.map(pick).filter((x): x is string => !!x))).sort((a, b) => a.localeCompare(b));
+
+// Filter choices with how many plans each one holds.
+export function countOptions(plans: TestPlan[], pick: (p: TestPlan) => string | null) {
+  const n = new Map<string, number>();
+  plans.forEach((p) => {
+    const v = pick(p);
+    if (v) n.set(v, (n.get(v) ?? 0) + 1);
+  });
+  return [...n.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([value, count]) => ({ value, label: value, count }));
+}
 
 // ── KPIs ────────────────────────────────────────────────────────────────────
 export const isWaiting = (p: TestPlan) => p.phase === "Plan Approval" || p.phase === "Report Approval";
@@ -534,10 +657,12 @@ export function stageLoad(plans: TestPlan[]): StageLoad[] {
 }
 
 // Weekly intake: plans submitted and result reports requested.
-export function weeklyFlow(plans: TestPlan[], asOf: Date) {
-  const end = asOf.getTime();
-  const first = Math.min(end, ...plans.flatMap((p) => [p.uploadedAt, p.report?.requestedAt]).filter((d): d is Date => !!d).map((d) => d.getTime()));
-  const weeks = Math.min(12, Math.max(4, Math.ceil((end - first) / (7 * DAY_MS))));
+export function weeklyFlow(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
+  const end = range?.to ?? asOf.getTime();
+  const first =
+    range?.from ??
+    Math.min(end, ...plans.flatMap((p) => [p.uploadedAt, p.report?.requestedAt]).filter((d): d is Date => !!d).map((d) => d.getTime()));
+  const weeks = Math.min(26, Math.max(4, Math.ceil((end - first) / (7 * DAY_MS))));
   return Array.from({ length: weeks }, (_, i) => {
     const to = end - (weeks - 1 - i) * 7 * DAY_MS;
     const from = to - 7 * DAY_MS;

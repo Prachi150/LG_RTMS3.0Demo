@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { TestPlan, fmtDate, isOverdue, progressOf, waitingQueue } from "./data";
 import { KpiId } from "./KpiCards";
-import { Card, ProgressBar, StatusBadge, WaitText, shortId } from "./ui";
+import { Card, Pager, ProgressBar, StatusBadge, WaitPill, shortId, usePaged } from "./ui";
 
 type PanelMode = "queue" | "testing" | "completed" | "rejected";
+type QueueFilter = "all" | "plans" | "reports";
+
+const PAGE = 6;
 
 // Shared right-hand panel used by the overview and the category dashboard.
 export default function StatusPanel({
@@ -20,7 +23,7 @@ export default function StatusPanel({
   className?: string;
 }) {
   const [mode, setMode] = useState<PanelMode>("queue");
-  const [queueFilter, setQueueFilter] = useState<"all" | "plans" | "reports">("all");
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
   const panelRef = useRef<HTMLDivElement>(null);
   const [glow, setGlow] = useState(false);
 
@@ -38,9 +41,14 @@ export default function StatusPanel({
   const completedList = plans.filter((p) => p.phase === "Completed").sort(byDate);
   const rejectedList = plans.filter((p) => p.phase === "Rejected").sort(byDate);
 
+  const lists: Record<PanelMode, TestPlan[]> = { queue: panelQueue, testing: testingList, completed: completedList, rejected: rejectedList };
+  const paged = usePaged(lists[mode], PAGE);
+  const { setPage } = paged;
+  useEffect(() => setPage(0), [mode, queueFilter, setPage]);
+
   useEffect(() => {
     if (!activeKpi) return;
-    const sync: Partial<Record<KpiId, { m: PanelMode; q?: "all" | "plans" | "reports" }>> = {
+    const sync: Partial<Record<KpiId, { m: PanelMode; q?: QueueFilter }>> = {
       planApproval: { m: "queue", q: "plans" },
       reportApproval: { m: "queue", q: "reports" },
       avgWait: { m: "queue", q: "all" },
@@ -65,63 +73,72 @@ export default function StatusPanel({
     { id: "rejected", label: "Rejected", count: rejectedList.length },
   ];
 
-  const row = (p: TestPlan, right: React.ReactNode, sub?: React.ReactNode) => (
-    <button
-      key={p.id}
-      onClick={() => onOpen(p)}
-      className="flex w-full items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 px-3 py-2 text-left transition hover:border-blue-200 hover:bg-blue-50/40"
-    >
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-slate-700" title={p.id}>
-            {shortId(p.id)}
-          </span>
-          <StatusBadge phase={p.phase} />
-        </div>
-        <div className="truncate text-[11px] text-slate-400">{sub ?? `${p.partName || p.name} · ${p.supplier || p.category}`}</div>
-      </div>
-      <div className="ml-3 shrink-0 text-right">{right}</div>
-    </button>
-  );
-
-  const empty =
-    (mode === "queue" && panelQueue.length === 0) ||
-    (mode === "testing" && testingList.length === 0) ||
-    (mode === "completed" && completedList.length === 0) ||
-    (mode === "rejected" && rejectedList.length === 0);
+  const right = (p: TestPlan) => {
+    if (mode === "queue")
+      return (
+        <>
+          <div className="max-w-[150px] truncate text-[13px] font-semibold text-slate-700" title={p.stage ?? undefined}>
+            {p.stage ?? "—"}
+          </div>
+          <div className="mt-1">
+            <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
+          </div>
+        </>
+      );
+    if (mode === "testing") {
+      const pr = progressOf(p);
+      return (
+        <>
+          <div className="text-[13px] font-semibold tabular-nums text-slate-700">
+            {pr.done}/{pr.total ?? "?"} tests
+          </div>
+          <div className="mt-1.5 w-24">
+            <ProgressBar value={pr.pct ?? 0} />
+          </div>
+        </>
+      );
+    }
+    if (mode === "completed")
+      return (
+        <>
+          <div className="text-[13px] font-semibold text-slate-700">{fmtDate(p.report?.requestedAt)}</div>
+          <div className="text-xs text-emerald-700">report signed off</div>
+        </>
+      );
+    return (
+      <>
+        <div className="text-[13px] font-semibold text-slate-700">{fmtDate(p.submittedAt)}</div>
+        <div className="max-w-[150px] truncate text-xs text-slate-500">at {p.stage ?? "sign-off"}</div>
+      </>
+    );
+  };
 
   return (
-    <div ref={panelRef} className={`h-full rounded-2xl ${glow ? "ring-2 ring-blue-400 ring-offset-2 transition" : "transition"} ${className}`}>
+    <div ref={panelRef} className={`rounded-2xl ${glow ? "ring-2 ring-slate-900 ring-offset-2 transition" : "transition"} ${className}`}>
       <Card className="h-full">
-        <div className="mb-3 flex items-center gap-1 overflow-x-auto rounded-xl bg-slate-50 p-1">
+        <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 sm:grid-cols-4">
           {panelTabs.map((t) => (
             <button
               key={t.id}
               onClick={() => setMode(t.id)}
-              className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
-                mode === t.id ? "bg-white text-blue-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-semibold transition ${
+                mode === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               {t.label}
-              <span
-                className={`rounded-md px-1.5 text-[10px] font-bold ${
-                  mode === t.id ? "bg-blue-50 text-blue-600" : "bg-slate-200 text-slate-500"
-                }`}
-              >
-                {t.count}
-              </span>
+              <span className="text-xs font-semibold tabular-nums text-slate-500">{t.count}</span>
             </button>
           ))}
         </div>
 
         {mode === "queue" && (
-          <div className="mb-2 flex items-center gap-1.5">
+          <div className="mb-3 flex items-center gap-1.5">
             {(["all", "plans", "reports"] as const).map((q) => (
               <button
                 key={q}
                 onClick={() => setQueueFilter(q)}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize transition ${
-                  queueFilter === q ? "bg-blue-600 text-white" : "border border-slate-200 text-slate-500 hover:border-blue-300"
+                className={`rounded-full px-3 py-1 text-[13px] font-semibold capitalize transition ${
+                  queueFilter === q ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900"
                 }`}
               >
                 {q}
@@ -130,62 +147,31 @@ export default function StatusPanel({
           </div>
         )}
 
-        <div className="max-h-[330px] space-y-2 overflow-auto pr-1">
-          {mode === "queue" &&
-            panelQueue.map((p) =>
-              row(
-                p,
-                <>
-                  <div className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                    {p.stage ?? "—"}
+        <ul className="divide-y divide-slate-100">
+          {paged.rows.map((p) => (
+            <li key={p.id}>
+              <button
+                onClick={() => onOpen(p)}
+                className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-left transition hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900" title={p.id}>
+                      {shortId(p.id)}
+                    </span>
+                    <StatusBadge phase={p.phase} />
                   </div>
-                  <div className="mt-1">
-                    <WaitText days={p.waitingDays} overdue={isOverdue(p)} />
+                  <div className="mt-0.5 truncate text-[13px] text-slate-500">
+                    {p.partName || p.name} · {p.supplier || p.category}
                   </div>
-                </>
-              )
-            )}
-
-          {mode === "testing" &&
-            testingList.map((p) => {
-              const pr = progressOf(p);
-              return row(
-                p,
-                <>
-                  <div className="text-[11px] font-bold text-slate-600">
-                    {pr.done}/{pr.total ?? "?"} tests done
-                  </div>
-                  <div className="mt-1 w-24">
-                    <ProgressBar value={pr.pct ?? 0} />
-                  </div>
-                </>
-              );
-            })}
-
-          {mode === "completed" &&
-            completedList.map((p) =>
-              row(
-                p,
-                <>
-                  <div className="text-[11px] font-bold text-slate-600">{fmtDate(p.report?.requestedAt)}</div>
-                  <div className="text-[10px] font-semibold text-green-600">report signed off</div>
-                </>
-              )
-            )}
-
-          {mode === "rejected" &&
-            rejectedList.map((p) =>
-              row(
-                p,
-                <>
-                  <div className="text-[11px] font-bold text-slate-600">{fmtDate(p.submittedAt)}</div>
-                  <div className="text-[10px] font-semibold text-red-500">rejected at {p.stage ?? "sign-off"}</div>
-                </>
-              )
-            )}
-
-          {empty && <div className="py-12 text-center text-sm text-slate-400">Nothing to show here</div>}
-        </div>
+                </div>
+                <div className="shrink-0 text-right">{right(p)}</div>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {paged.total === 0 && <div className="py-14 text-center text-sm text-slate-500">Nothing to show here</div>}
+        <Pager {...paged} noun="plans" />
       </Card>
     </div>
   );
