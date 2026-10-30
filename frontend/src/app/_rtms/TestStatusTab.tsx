@@ -49,7 +49,16 @@ export default function TestStatusTab({
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={byCat} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef1f5" />
-              <XAxis dataKey="short" tick={{ fontSize: 11, fill: "#64748b" }} interval={0} />
+              {/* tilted + truncated so long category names don't overlap; the tooltip shows the full name */}
+              <XAxis
+                dataKey="short"
+                tick={{ fontSize: 11, fill: "#64748b" }}
+                interval={0}
+                angle={-35}
+                textAnchor="end"
+                height={56}
+                tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)}
+              />
               <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} allowDecimals={false} />
               <Tooltip
                 contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }}
