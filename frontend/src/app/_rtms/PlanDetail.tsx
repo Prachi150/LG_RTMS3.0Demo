@@ -10,6 +10,40 @@ function summarise(remarks: string[]) {
   return [...counts].map(([r, n]) => (n > 1 ? `${r} ×${n}` : r)).join(", ");
 }
 
+// A usable file link names a file (…/faclonreports/report.pdf). Dummy records sometimes hold only a
+// server address, which opens a "404 page not found" instead of a document.
+function isFileUrl(link: string) {
+  try {
+    const u = new URL(link);
+    return /^https?:$/.test(u.protocol) && /\/[^/]+\.[a-z0-9]{2,5}$/i.test(decodeURIComponent(u.pathname));
+  } catch {
+    return false;
+  }
+}
+
+function FileLink({ href, label }: { href: string; label: string }) {
+  if (!href) return null;
+  if (!isFileUrl(href))
+    return (
+      <span
+        title={`The link stored in IOsense does not point to a file: ${href}`}
+        className="flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-[13px] font-medium text-slate-500"
+      >
+        <FileText className="h-3.5 w-3.5" /> {label}: no file attached
+      </span>
+    );
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-semibold text-slate-700 hover:border-slate-300 hover:text-slate-900"
+    >
+      <FileText className="h-3.5 w-3.5" /> {label} <ExternalLink className="h-3 w-3" />
+    </a>
+  );
+}
+
 function Steps({ steps, empty }: { steps: Step[]; empty: string }) {
   if (steps.length === 0) return <p className="text-[13px] text-slate-500">{empty}</p>;
   return (
@@ -127,16 +161,8 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              {plan.fileLink && (
-                <a href={plan.fileLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600">
-                  <FileText className="h-3.5 w-3.5" /> Test plan file <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
-              {plan.report?.link && (
-                <a href={plan.report.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600">
-                  <FileText className="h-3.5 w-3.5" /> Result report <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
+              <FileLink href={plan.fileLink} label="Test plan file" />
+              {plan.report && <FileLink href={plan.report.link} label="Result report" />}
             </div>
           </section>
 
