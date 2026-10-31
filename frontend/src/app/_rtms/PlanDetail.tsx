@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Check, X, FileText, ExternalLink, Circle } from "lucide-react";
-import { Step, TestPlan, fmtDate, fmtDateTime, fmtDuration, fmtHours, progressOf, isOverdue } from "./data";
+import { Step, TestPlan, fmtDate, fmtDateTime, fmtDuration, fmtHours, progressOf, isOverdue, STALE_AFTER_HOURS } from "./data";
 import { ProgressBar, StatusBadge, WaitPill } from "./ui";
 
 // ["OK","OK","NG"] → "OK ×2, NG"
@@ -252,7 +252,9 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                       </div>
                       <span
                         title={
-                          r.loggedStatus && r.loggedStatus !== r.status
+                          r.status === "Not closed"
+                            ? `Log record still says "${r.loggedStatus}", but its planned end passed more than ${STALE_AFTER_HOURS} h ago`
+                            : r.loggedStatus && r.loggedStatus !== r.status
                             ? `Log record says "${r.loggedStatus}"; shown as ${r.status} from its times and uploaded results`
                             : undefined
                         }
@@ -261,6 +263,8 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                             ? "bg-red-50 text-red-600"
                             : r.running
                             ? "bg-blue-50 text-blue-700"
+                            : r.status === "Not closed"
+                            ? "bg-amber-50 text-amber-700"
                             : r.status === "Not Started"
                             ? "bg-slate-100 text-slate-600"
                             : "bg-green-50 text-green-700"

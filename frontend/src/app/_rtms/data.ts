@@ -249,13 +249,17 @@ function buildSteps(
 // while an "In Progress" run carries its planned end as endDateTime. IOsense itself shows such
 // a past "Not Started" run as Completed, so read it the same way:
 //   results uploaded for the item → Completed; explicit Completed/aborted → as stored;
-//   "Not Started" (or blank) → by its times; "In Progress" → in progress, late once past its end.
+//   "Not Started" (or blank) → by its times; "In Progress" → in progress, late once past its end,
+//   and "Not closed" once its planned end is more than STALE_AFTER_HOURS old (never ended in IOsense).
+export const STALE_AFTER_HOURS = 24;
+
 export function runStatus(logged: string, start: Date | null, end: Date | null, asOf: Date, resultUploaded: boolean) {
   const closed = /complete|done|finished|abort|cancel/i.test(logged);
   let status: string;
   if (closed) status = logged;
   else if (resultUploaded) status = "Completed";
-  else if (/progress|running|started/i.test(logged) && !/not\s*started/i.test(logged)) status = "In Progress";
+  else if (/progress|running|started/i.test(logged) && !/not\s*started/i.test(logged))
+    status = end && asOf.getTime() - end.getTime() > STALE_AFTER_HOURS * 3600000 ? "Not closed" : "In Progress";
   else if (start && start > asOf) status = "Not Started";
   else if (end && end <= asOf) status = "Completed";
   else if (start) status = "In Progress";
@@ -600,11 +604,6 @@ export interface Filters {
 }
 
 export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", range: { preset: "all" } };
-
-// Runs follow the category filter through their plan id.
-export function filterRuns(runs: TestRun[], f: Filters): TestRun[] {
-  return f.category === "All" ? runs : runs.filter((r) => categoryOf(r.planId) === f.category);
-}
 
 export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date, known?: Set<string>): TestPlan[] {
   const { from, to } = resolveRange(f.range, asOf);

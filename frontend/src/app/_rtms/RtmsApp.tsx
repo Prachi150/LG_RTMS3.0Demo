@@ -6,11 +6,10 @@ import TopBar, { Tab } from "./TopBar";
 import InsightsBar from "./InsightsBar";
 import KpiCards, { KpiId } from "./KpiCards";
 import TestStatusTab from "./TestStatusTab";
-import RunningTests from "./RunningTests";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
-import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, knownStageSet, stageOptions, TestPlan, filterRuns, categoryOf } from "./data";
+import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, knownStageSet, stageOptions, TestPlan, categoryOf } from "./data";
 import { AuthRequiredError, fetchTables } from "./source";
 import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
@@ -224,16 +223,13 @@ export default function RtmsApp() {
               <KpiCards kpis={kpis} active={activeKpi} onSelect={onSelectKpi} />
 
               {tab === "status" ? (
-                <>
-                  <TestStatusTab
-                    plans={plans}
-                    onOpenCategory={setOpenCategory}
-                    onOpen={setOpenPlan}
-                    activeKpi={activeKpi}
-                    selectNonce={focusNonce}
-                  />
-                  <RunningTests runs={filterRuns(data.runs, filters)} plans={all} asOf={asOf} onOpen={setOpenPlan} />
-                </>
+                <TestStatusTab
+                  plans={plans}
+                  onOpenCategory={setOpenCategory}
+                  onOpen={setOpenPlan}
+                  activeKpi={activeKpi}
+                  selectNonce={focusNonce}
+                />
               ) : (
                 <TimelineRiskTab
                   plans={plans}
