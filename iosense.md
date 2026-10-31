@@ -18,8 +18,10 @@ The build server cannot reach the IOsense server, so the dashboard reads an expo
 
 All device IDs, sensor IDs and endpoints are hardcoded in one place: `frontend/src/app/_rtms/iosense.config.ts`. Check them against the IOsense device screens (Edit Device → Sensors Config) if anything moves.
 
-1. `cp frontend/.env.example frontend/.env.production.local` and keep `NEXT_PUBLIC_RTMS_DATA_SOURCE=live`. Set `NEXT_PUBLIC_IOSENSE_API_URL` if the server address differs.
-2. `npm run build` at the repo root. The static site lands in `./out`.
+The code reaches the LG network through GitHub: push from the dev workspace, `git pull` on the LG machine (`lg@lg-Default-string`), build there, serve `./out`. Full steps and caveats are in `IOSENSE_INTEGRATION_GUIDE.md`, section 7. On the LG machine:
+
+1. First time only: clone the repo, then `cp frontend/.env.example frontend/.env.production.local` and keep `NEXT_PUBLIC_RTMS_DATA_SOURCE=live`. Set `NEXT_PUBLIC_IOSENSE_API_URL` if the server address differs. The file is git-ignored, so it survives every pull.
+2. Every update: `git pull`, then `npm run build` at the repo root. The static site lands in `./out`. A pull without a rebuild changes nothing users see.
 3. Host `./out` anywhere inside the LG network that users can open over **http**. The API is plain http, so browsers block it from an https page. The browser calls the API directly; the server already allows this (`Access-Control-Allow-Origin: *`).
 4. **Sign-in uses an IOsense SSO token** (IOsense → Profile → Generate Token → Sso Token Copy). The dashboard exchanges it with `GET /api/retrieve-sso-token/{ssoToken}` (header `organisation`), which returns `{success, token: "Bearer eyJ…", organisation, userId}`. That session token is kept in the tab's sessionStorage only and is never written into the build. Verified on the LG server on 30 Oct 2026; the SSO token does not work directly as `Authorization: Bearer` or `authToken`.
    - A link can carry the token: `http://<host>/#sso=<ssoToken>`. The fragment never reaches any server, and the dashboard removes it from the address bar after use. The token acts as that IOsense user, so don't share such links.
@@ -29,7 +31,7 @@ On load it reads (all `PUT`, read-only):
 - each of the six tables through `getRows3`, 200 rows per page, fetching the remaining pages 4 at a time;
 - test run logs for the last `NEXT_PUBLIC_RTMS_TESTLOG_DAYS` days through `LGEC/testLogs`, once for Non_Chamber_Tests and once per chamber (13 devices).
 
-**Verified** against a local stand-in server that replays the recorded responses through the same contracts (paging, 401 handling, CORS preflight). The real server has not been called yet.
+**Verified** first against a local stand-in server that replays the recorded responses through the same contracts (paging, 401 handling, CORS preflight), then on the LG network (30 Oct 2026). The build pulled and served on the LG machine loaded live data after SSO sign-in.
 
 ## Calls used
 
@@ -83,12 +85,12 @@ Left out: the `LGPLC_*_clone` devices and `Dummy_Chamber_*`. Add a chamber by ad
 - **A run's stored `status` is not kept up to date.** WP-717's Burst Test is still "Not Started" on its log record, although it ran 08 Oct 09:54–16:27 and its results are uploaded. IOsense's own plan page shows it Completed. The dashboard reads runs the same way (`runStatus` in `data.ts`):
   1. results uploaded for the test item → Completed;
   2. stored Completed / aborted / cancelled → as stored;
-  3. stored "In Progress" → In Progress, flagged "past planned end" once beyond `endDateTime`, which is the planned end while running;
+  3. stored "In Progress" → In Progress, flagged "past planned end" once beyond `endDateTime`, which is the planned end while running. More than 24 h past it (`STALE_AFTER_HOURS`), the run is shown as **Not closed**: nobody ended it in IOsense. On the LG server (31 Oct 2026), 71 of 75 "In Progress" chamber runs had planned ends months back and no plan linked;
   4. stored "Not Started" or blank → by its times: before the start = Not Started; inside the window = In Progress; after the end = Completed.
 
   When the shown status differs from the stored one, the plan detail says so in a tooltip.
 - If one chamber's log fails to load, the dashboard shows a warning and still loads the rest. A rejected session still signs out.
-- In-progress runs are listed in **Tests Running Now** on the Lifecycle Status tab, late runs first. Clicking a run opens its plan.
+- Runs are shown only inside a plan's detail (its tests and their runs). The dashboard is about test plans and result reports, so it has no separate "tests running now" view.
 
 ## Non_Chamber_Tests (test runs)
 
