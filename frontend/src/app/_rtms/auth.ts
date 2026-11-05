@@ -58,14 +58,15 @@ export async function signInWithSso(ssoToken: string): Promise<void> {
 // Session tokens from the IOsense web app are JWE strings ("eyJ…"); SSO tokens are 64 hex characters.
 export const looksLikeSessionToken = (v: string) => /^(Bearer\s+)?eyJ/i.test(v.trim());
 
-// Reads a one-time "#sso=<token>" from the address bar and removes it so it is not kept in history.
+// Reads a one-time "?token=<ssoToken>" from the address bar (the IOsense SSO link format) and removes it
+// so it is not kept in history. Other query parameters and the hash are left as they are.
 export function takeSsoFromUrl(): string | null {
-  if (typeof window === "undefined" || !window.location.hash) return null;
-  const params = new URLSearchParams(window.location.hash.slice(1));
-  const sso = params.get("sso");
+  if (typeof window === "undefined" || !window.location.search) return null;
+  const params = new URLSearchParams(window.location.search);
+  const sso = params.get("token");
   if (!sso) return null;
-  params.delete("sso");
+  params.delete("token");
   const rest = params.toString();
-  window.history.replaceState(null, "", window.location.pathname + window.location.search + (rest ? `#${rest}` : ""));
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
   return sso;
 }

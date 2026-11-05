@@ -120,7 +120,7 @@ export const looksLikeSessionToken = (v: string) => /^(Bearer\s+)?eyJ/i.test(v.t
 ```
 
 Extras that proved useful:
-- A link can carry the token as a URL fragment: `http://<host>/#sso=<token>`. Fragments never reach a server. Read it once with `takeSsoFromUrl()` and `history.replaceState` it away.
+- A link can carry the token as a query parameter, the standard IOsense format: `http://<host>/?token=<token>`. Query parameters do reach the hosting web server, so keep its access logs private. Read it once with `takeSsoFromUrl()` and `history.replaceState` it away.
 - The sign-in form accepts either an SSO token or a pasted session token (`looksLikeSessionToken`), which saves a round trip when debugging.
 
 ### 4.2 Source: one `put()` helper, one pager, one `fetchTables()`

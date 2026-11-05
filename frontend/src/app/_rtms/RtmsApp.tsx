@@ -42,7 +42,7 @@ export default function RtmsApp() {
     let live = true;
     (async () => {
       try {
-        // A link may carry "#sso=<token>"; exchange it once and drop it from the address bar.
+        // A link may carry "?token=<ssoToken>"; exchange it once and drop it from the address bar.
         const sso = IOSENSE.dataSource === "live" ? takeSsoFromUrl() : null;
         if (sso) {
           try {
