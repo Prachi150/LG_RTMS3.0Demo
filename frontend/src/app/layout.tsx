@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "LG RTMS 3.0 — Test Plan & Result Report Tracking",
+  title: "Test Plan & Result Report Tracking",
   description: "Reliability Test Management System dashboard",
 };
 

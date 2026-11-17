@@ -101,16 +101,10 @@ export default function RtmsApp() {
     <div className="min-h-screen bg-[var(--background)]">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#A50034] text-sm font-extrabold text-white">LG</div>
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold leading-tight text-slate-900">
-                RTMS 3.0 — Test Plan &amp; Result Report Tracking
-              </h1>
-            </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-bold leading-tight text-slate-900">Test Plan &amp; Result Report Tracking</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden text-[13px] font-medium text-slate-500 md:block">Faclon Labs · IOsense</span>
             {IOSENSE.dataSource === "live" && load.status === "ready" && (
               <button
                 onClick={() => {
