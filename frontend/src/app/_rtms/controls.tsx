@@ -30,6 +30,9 @@ export interface Option {
   group?: string;
 }
 
+const ALL = "\u0000all"; // the "All" row's key; cannot collide with a real option value
+
+// Multi-select filter: each click toggles one option and keeps the list open; "All" clears the picks.
 export function FilterSelect({
   label,
   value,
@@ -38,9 +41,9 @@ export function FilterSelect({
   allLabel = "All",
 }: {
   label: string;
-  value: string;
+  value: string[]; // empty = all
   options: Option[];
-  onChange: (v: string) => void;
+  onChange: (v: string[]) => void;
   allLabel?: string;
 }) {
   const { open, setOpen, ref } = usePopover();
@@ -52,19 +55,17 @@ export function FilterSelect({
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const hits = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
-    return [{ value: "All", label: allLabel } as Option, ...hits];
+    return [{ value: ALL, label: allLabel } as Option, ...hits];
   }, [options, q, allLabel]);
 
-  const selected = value === "All" ? null : options.find((o) => o.value === value);
-  const pick = (v: string) => {
-    onChange(v);
-    setOpen(false);
-    setQ("");
-  };
+  const isOn = (v: string) => (v === ALL ? value.length === 0 : value.includes(v));
+  const toggle = (v: string) => onChange(v === ALL ? [] : value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  // picks in option order, so the trigger names the same one first however they were clicked
+  const picked = [...options.filter((o) => value.includes(o.value)), ...value.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: v }))];
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") setCursor((c) => Math.min(shown.length - 1, c + 1));
     else if (e.key === "ArrowUp") setCursor((c) => Math.max(0, c - 1));
-    else if (e.key === "Enter" && shown[cursor]) pick(shown[cursor].value);
+    else if (e.key === "Enter" && shown[cursor]) toggle(shown[cursor].value);
     else return;
     e.preventDefault();
   };
@@ -75,14 +76,18 @@ export function FilterSelect({
         type="button"
         onClick={() => {
           setOpen(!open);
-          setCursor(Math.max(0, shown.findIndex((o) => o.value === value)));
+          setCursor(Math.max(0, shown.findIndex((o) => isOn(o.value))));
         }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`${TRIGGER} ${selected ? "border-slate-400" : "border-slate-200"}`}
+        title={picked.length > 1 ? picked.map((o) => o.label).join(", ") : undefined}
+        className={`${TRIGGER} ${picked.length ? "border-slate-400" : "border-slate-200"}`}
       >
         <span className="text-slate-500">{label}</span>
-        <span className="max-w-[180px] truncate font-semibold text-slate-900">{selected?.label ?? allLabel}</span>
+        <span className="max-w-[180px] truncate font-semibold text-slate-900">{picked[0]?.label ?? allLabel}</span>
+        {picked.length > 1 && (
+          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700">+{picked.length - 1}</span>
+        )}
         <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -103,9 +108,10 @@ export function FilterSelect({
               />
             </label>
           )}
-          <ul id={listId} role="listbox" className="max-h-[320px] overflow-auto">
+          <ul id={listId} role="listbox" aria-multiselectable="true" className="max-h-[320px] overflow-auto">
             {shown.map((o, i) => {
               const header = o.group && o.group !== shown[i - 1]?.group;
+              const on = isOn(o.value);
               return (
                 <React.Fragment key={o.value}>
                   {header && (
@@ -113,14 +119,20 @@ export function FilterSelect({
                   )}
                   <li
                     role="option"
-                    aria-selected={o.value === value}
+                    aria-selected={on}
                     onMouseEnter={() => setCursor(i)}
-                    onClick={() => pick(o.value)}
+                    onClick={() => toggle(o.value)}
                     className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] ${
                       i === cursor ? "bg-slate-100" : ""
-                    } ${o.value === value ? "font-semibold text-slate-900" : "text-slate-700"}`}
+                    } ${on ? "font-semibold text-slate-900" : "text-slate-700"}`}
                   >
-                    <Check className={`h-4 w-4 shrink-0 ${o.value === value ? "text-blue-600" : "invisible"}`} />
+                    <span
+                      className={`grid h-4 w-4 shrink-0 place-items-center rounded-[4px] border ${
+                        on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white"
+                      }`}
+                    >
+                      {on && <Check className="h-3 w-3" strokeWidth={3} />}
+                    </span>
                     <span className="min-w-0 flex-1 truncate" title={o.label}>
                       {o.label}
                     </span>

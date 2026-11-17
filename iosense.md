@@ -61,9 +61,13 @@ Checked against each device's Sensors Config screen on the LG server for all six
 
 ## Snapshot coverage (30 Oct 2026 export)
 
-The Test_Item (200) and Result_Plan (200) exports are bigger than the approval exports (50 rows each), so 170 open result reports have no approval records. They show at their last labelled stage, which overstates the wait. The dashboard shows a notice about this. Exporting Result_Plan_Approval and Test_Plan_Approval in full fixes it. The CSV export of Result_Plan also leaves out the "Approvers JSON" column (D7). Getting rows from `getRows3` instead keeps it.
+The Test_Item (200) and Result_Plan (200) exports are bigger than the approval exports (50 rows each), so 152 open result reports have no approval records (170 before the testing categories were dropped). They show at their last labelled stage, which overstates the wait. The dashboard shows a notice about this. Exporting Result_Plan_Approval and Test_Plan_Approval in full fixes it. The CSV export of Result_Plan also leaves out the "Approvers JSON" column (D7). Getting rows from `getRows3` instead keeps it.
 
-Testing categories (`TESTINGCATEGORY`, `TESTINGCATEGORY2`, `TESTINGCATEGORY3`) are real categories in IOsense and are counted like any other (IOsense on 30 Oct 2026: Testing Category 160, Testing Category 2 74, Testing Category 3 6).
+Testing categories (`TESTINGCATEGORY`, `TESTINGCATEGORY2`, `TESTINGCATEGORY3`, and any later `TESTINGCATEGORYn`) hold dummy data and are left out of the dashboard entirely: their plans, result reports and test runs are dropped when the dataset is built (`isHiddenPlan` in `data.ts`). Before 17 Nov 2026 they were counted (IOsense on 30 Oct 2026: Testing Category 160, Testing Category 2 74, Testing Category 3 6).
+
+Ceiling Fan is an LG product line with no plans in the 30 Oct 2026 export, so its plan ID code has not been seen yet. Any code ending in `CEILINGFAN` (e.g. `LG_REL_CFCEILINGFAN_12`) is read as "Ceiling Fan" and shortened to `CF-12`. Until its plans arrive it still shows as an empty category: in the category filter (0 plans), as a zero tile in Category Overview and a zero slot in Plans by Category. Confirm the real code against the first Ceiling Fan plan in IOsense.
+
+The dashboard opens on **This Week** (Sunday to the data date: the export date for the snapshot, today for live). Every category keeps its tile and chart slot whatever the date range, showing zeros when none of its plans fall in it; supplier and stage filters drop the categories with nothing matching. Opening a category carries the overview's date range and suppliers into its page.
 
 Category cards show how many of their plans are MP plans (`LG_MP_…`), e.g. "147 plans · 29 MP", in case IOsense lists MP plans separately from REL ones.
 

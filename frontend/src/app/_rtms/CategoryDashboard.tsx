@@ -8,6 +8,7 @@ import {
   countOptions,
   Dataset,
   DateRange,
+  DEFAULT_FILTERS,
   Filters,
   knownStageSet,
   phaseDistribution,
@@ -37,6 +38,7 @@ export default function CategoryDashboard({
   knownStages,
   category,
   supplier,
+  range: initialRange,
   onBack,
   onOpen,
 }: {
@@ -45,6 +47,7 @@ export default function CategoryDashboard({
   knownStages: Dataset["knownStages"];
   category: string;
   supplier: Filters["supplier"];
+  range: DateRange;
   onBack: () => void;
   onOpen: (p: TestPlan) => void;
 }) {
@@ -55,14 +58,14 @@ export default function CategoryDashboard({
 
   // category is locked; the manager can filter within it (seeded from the overview)
   const [supplierF, setSupplierF] = useState<Filters["supplier"]>(supplier);
-  const [stageF, setStageF] = useState<Filters["stage"]>("All");
-  const [range, setRange] = useState<DateRange>({ preset: "all" });
+  const [stageF, setStageF] = useState<Filters["stage"]>([]);
+  const [range, setRange] = useState<DateRange>(initialRange);
 
   const inCategory = useMemo(() => allPlans.filter((p) => p.category === category), [allPlans, category]);
   const known = useMemo(() => knownStageSet(knownStages), [knownStages]);
   const plans = useMemo(
     () =>
-      applyFilters(inCategory, { category, supplier: supplierF, stage: stageF, range }, asOf, known).sort(
+      applyFilters(inCategory, { category: [category], supplier: supplierF, stage: stageF, range }, asOf, known).sort(
         (a, b) => (b.waitingDays ?? -1) - (a.waitingDays ?? -1)
       ),
     [inCategory, category, supplierF, stageF, range, asOf, known]
@@ -71,7 +74,7 @@ export default function CategoryDashboard({
 
   const kpis = computeKpis(plans, asOf);
   const dist = phaseDistribution(plans).filter((d) => d.value > 0);
-  const filtersActive = supplierF !== "All" || stageF !== "All" || range.preset !== "all";
+  const filtersActive = supplierF.length > 0 || stageF.length > 0 || range.preset !== DEFAULT_FILTERS.range.preset;
 
   const focusRisk = (focus: RiskFocus) => {
     if (!focus) return;
@@ -115,9 +118,9 @@ export default function CategoryDashboard({
         {filtersActive && (
           <button
             onClick={() => {
-              setSupplierF("All");
-              setStageF("All");
-              setRange({ preset: "all" });
+              setSupplierF([]);
+              setStageF([]);
+              setRange(DEFAULT_FILTERS.range);
             }}
             className="ml-auto flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-100"
           >
@@ -202,7 +205,11 @@ export default function CategoryDashboard({
                       </tr>
                     );
                   })}
-                  {plans.length === 0 && <EmptyRow cols={6}>No test plans match the current filters</EmptyRow>}
+                  {plans.length === 0 && (
+                    <EmptyRow cols={6}>
+                      {inCategory.length === 0 ? `No ${category} test plans in the data yet` : "No test plans match the current filters"}
+                    </EmptyRow>
+                  )}
                 </tbody>
               </table>
             </div>

@@ -178,13 +178,11 @@ const SHORT_CODES: Record<string, string> = {
   WASHINGMACHINE: "WM",
   MWOMICROWAVE: "MWO",
   WPWATERPURIFIER: "WP",
-  TESTINGCATEGORY: "TC",
-  TESTINGCATEGORY2: "TC2",
-  TESTINGCATEGORY3: "TC3",
 };
 
 // LG_REL_REFREFRIGERATOR_778 → REF-778, LG_MP_… → MP REF-…
 export function shortId(id: string) {
   const m = id.match(/^LG_(REL|MP)_([A-Z0-9]+)_(\d+)$/);
-  return m ? `${m[1] === "MP" ? "MP " : ""}${SHORT_CODES[m[2]] ?? m[2].slice(0, 4)}-${m[3]}` : id;
+  const code = m && (SHORT_CODES[m[2]] ?? (m[2].endsWith("CEILINGFAN") ? "CF" : m[2].slice(0, 4)));
+  return m ? `${m[1] === "MP" ? "MP " : ""}${code}-${m[3]}` : id;
 }

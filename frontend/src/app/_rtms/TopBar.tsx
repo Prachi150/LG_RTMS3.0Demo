@@ -46,7 +46,7 @@ export default function TopBar({
         label="Category"
         value={filters.category}
         options={categories}
-        onChange={(v) => setFilters({ ...filters, category: v, supplier: "All" })}
+        onChange={(v) => setFilters({ ...filters, category: v })}
       />
       <FilterSelect label="Supplier" value={filters.supplier} options={suppliers} onChange={(v) => setFilters({ ...filters, supplier: v })} />
       <FilterSelect label="Stage" value={filters.stage} options={stages} onChange={(v) => setFilters({ ...filters, stage: v })} />

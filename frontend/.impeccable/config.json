@@ -47,6 +47,15 @@
         ],
         "createdAt": "2026-10-30T09:24:13.388Z",
         "reason": "Claude: slate text on slate-50/100 near-white neutral tabs/chips from the user's original UI, which the user asked to restore"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/_rtms/ui.tsx"
+        ],
+        "createdAt": "2026-11-17T07:08:57.144Z",
+        "reason": "Claude's review: WaitPill puts text-slate-700 only on the unfilled bordered branch; the filled branch is text-red-700 on bg-red-50, so no gray sits on color"
       }
     ]
   }

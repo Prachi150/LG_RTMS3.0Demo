@@ -9,7 +9,7 @@ import TestStatusTab from "./TestStatusTab";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
-import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, knownStageSet, stageOptions, TestPlan, categoryOf } from "./data";
+import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, knownStageSet, stageOptions, TestPlan, categoryOf, PRODUCT_CATEGORIES } from "./data";
 import { AuthRequiredError, fetchTables } from "./source";
 import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
@@ -26,6 +26,8 @@ type Load =
   | { status: "signin"; message?: string }
   | { status: "error"; message: string }
   | { status: "ready"; data: Dataset };
+
+const inPickedCategories = (p: TestPlan, f: Filters) => !f.category.length || f.category.includes(p.category);
 
 export default function RtmsApp() {
   const [load, setLoad] = useState<Load>({ status: "loading" });
@@ -68,11 +70,32 @@ export default function RtmsApp() {
   }, [attempt]);
 
   const data = load.status === "ready" ? load.data : null;
-  // Dummy "test" categories stay out of every figure unless the switch is on.
   const all = useMemo(() => data?.plans ?? [], [data]);
   const asOf = useMemo(() => data?.asOf ?? new Date(0), [data]);
   const known = useMemo(() => knownStageSet(data?.knownStages ?? { plan: [], report: [] }), [data]);
   const plans = useMemo(() => applyFilters(all, filters, asOf, known), [all, filters, asOf, known]);
+  // Product lines with no plans in the data (Ceiling Fan until its plans arrive) are still offered in the category filter.
+  const missingCategories = useMemo(() => PRODUCT_CATEGORIES.filter((c) => !all.some((p) => p.category === c)), [all]);
+  // Every picked category keeps its tile and chart slot, with zeros when the date range holds none of its plans.
+  // Supplier and stage filters drop the categories with nothing matching instead.
+  const listedCategories = useMemo(() => {
+    if (filters.supplier.length || filters.stage.length) return [];
+    return [...new Set([...all.map((p) => p.category), ...PRODUCT_CATEGORIES])].filter(
+      (c) => !filters.category.length || filters.category.includes(c)
+    );
+  }, [all, filters]);
+  // Supplier picks that no longer exist in the picked categories are dropped rather than left filtering out of sight.
+  const updateFilters = useCallback(
+    (f: Filters) => setFilters({ ...f, supplier: f.supplier.filter((s) => all.some((p) => inPickedCategories(p, f) && p.supplier === s)) }),
+    [all]
+  );
+  const categoryOptions = useMemo(
+    () =>
+      [...countOptions(all, (p) => p.category), ...missingCategories.map((c) => ({ value: c, label: c, count: 0 }))].sort(
+        (a, b) => a.label.localeCompare(b.label)
+      ),
+    [all, missingCategories]
+  );
   const kpis = useMemo(() => computeKpis(plans, asOf), [plans, asOf]);
   const closePlan = useCallback(() => setOpenPlan(null), []);
   const reload = useCallback(() => {
@@ -191,6 +214,7 @@ export default function RtmsApp() {
               knownStages={data.knownStages}
               category={openCategory}
               supplier={filters.supplier}
+              range={filters.range}
               onBack={() => setOpenCategory(null)}
               onOpen={setOpenPlan}
             />
@@ -200,10 +224,10 @@ export default function RtmsApp() {
                 tab={tab}
                 setTab={setTab}
                 filters={filters}
-                setFilters={setFilters}
-                categories={countOptions(all, (p) => p.category)}
+                setFilters={updateFilters}
+                categories={categoryOptions}
                 suppliers={countOptions(
-                  all.filter((p) => filters.category === "All" || p.category === filters.category),
+                  all.filter((p) => inPickedCategories(p, filters)),
                   (p) => p.supplier
                 )}
                 stages={stageOptions(all, data.knownStages)}
@@ -219,6 +243,7 @@ export default function RtmsApp() {
               {tab === "status" ? (
                 <TestStatusTab
                   plans={plans}
+                  listedCategories={listedCategories}
                   onOpenCategory={setOpenCategory}
                   onOpen={setOpenPlan}
                   activeKpi={activeKpi}

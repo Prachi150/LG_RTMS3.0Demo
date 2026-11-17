@@ -166,9 +166,6 @@ const CATEGORY_CODES: Record<string, string> = {
   WASHINGMACHINE: "Washing Machine",
   MWOMICROWAVE: "Microwave",
   WPWATERPURIFIER: "Water Purifier",
-  TESTINGCATEGORY: "Testing Category",
-  TESTINGCATEGORY2: "Testing Category 2",
-  TESTINGCATEGORY3: "Testing Category 3",
 };
 const SHORT: Record<string, string> = {
   "Air Conditioner": "AC",
@@ -176,16 +173,25 @@ const SHORT: Record<string, string> = {
   "Washing Machine": "Washer",
   Microwave: "MWO",
   "Water Purifier": "WP",
-  "Testing Category": "Test",
-  "Testing Category 2": "Test 2",
-  "Testing Category 3": "Test 3",
+  "Ceiling Fan": "Fan",
 };
 
+// Every product line LG tests. One with no plans in the data still appears as an empty category (see RtmsApp).
+export const PRODUCT_CATEGORIES = [...Object.values(CATEGORY_CODES), "Ceiling Fan"];
+
+const categoryCode = (planId: string) => planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1];
+
 export function categoryOf(planId: string): string {
-  const code = planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1];
+  const code = categoryCode(planId);
   if (!code) return "Other";
+  // No export has a Ceiling Fan plan yet, so match the product-name part of the code instead of guessing its prefix.
+  if (code.endsWith("CEILINGFAN")) return "Ceiling Fan";
   return CATEGORY_CODES[code] ?? code.charAt(0) + code.slice(1).toLowerCase();
 }
+
+// Testing categories (TESTINGCATEGORY, TESTINGCATEGORY2, …) hold dummy data: their plans, reports and runs
+// are dropped when the dataset is built, so they never reach a figure, filter or list.
+const isHiddenPlan = (planId: string) => /^TESTINGCATEGORY\d*$/.test(categoryCode(planId) ?? "");
 
 interface Approval {
   planId: string;
@@ -395,9 +401,10 @@ export function buildDataset(set: TableSet): Dataset {
   // Live Test_Plan is complete, so a report whose plan row is missing points at a plan that no longer
   // exists (deleted in IOsense); count those reports instead of the plans. A snapshot export is partial,
   // so there the report stands in for its plan.
-  const orphanReports = set.source === "live" ? [...reports.keys()].filter((id) => id && !planRows.has(id)) : [];
+  const orphanReports =
+    set.source === "live" ? [...reports.keys()].filter((id) => id && !planRows.has(id) && !isHiddenPlan(id)) : [];
   const ids = new Set(
-    [...planRows.keys(), ...(set.source === "live" ? [] : [...reports.keys()])].filter(Boolean)
+    [...planRows.keys(), ...(set.source === "live" ? [] : [...reports.keys()])].filter((id) => id && !isHiddenPlan(id))
   );
 
   const plans: TestPlan[] = [];
@@ -492,7 +499,7 @@ export function buildDataset(set: TableSet): Dataset {
     plans: plans.filter((p) => p.phase === "Plan Approval" && !planApprovals.has(p.id) && p.planSteps[0]?.state !== "current").length,
     reports: plans.filter((p) => p.phase === "Report Approval" && p.report && !reportApprovals.has(p.report.id)).length,
   };
-  const allRuns = [...runs.values()].flat().sort((a, b) => (b.start?.getTime() ?? 0) - (a.start?.getTime() ?? 0));
+  const allRuns = [...runs.values()].flat().filter((r) => !isHiddenPlan(r.planId)).sort((a, b) => (b.start?.getTime() ?? 0) - (a.start?.getTime() ?? 0));
   return { asOf, source: set.source, plans, knownStages, missingHistory, runs: allRuns, warnings: set.warnings, orphanReports };
 }
 
@@ -597,22 +604,23 @@ export function resolveRange(r: DateRange, asOf: Date): { from: number | null; t
 export const UNRECOGNISED_STAGE = "__unrecognised__";
 
 export interface Filters {
-  category: string | "All";
-  supplier: string | "All";
-  stage: string | "All"; // or UNRECOGNISED_STAGE
+  // Each filter keeps every value picked; an empty list means "All".
+  category: string[];
+  supplier: string[];
+  stage: string[]; // may include UNRECOGNISED_STAGE
   range: DateRange;
 }
 
-export const DEFAULT_FILTERS: Filters = { category: "All", supplier: "All", stage: "All", range: { preset: "all" } };
+// The dashboard opens on this week (Sunday to the data date); Reset returns here.
+export const DEFAULT_FILTERS: Filters = { category: [], supplier: [], stage: [], range: { preset: "thisWeek" } };
 
 export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date, known?: Set<string>): TestPlan[] {
   const { from, to } = resolveRange(f.range, asOf);
   return plans.filter((p) => {
-    if (f.category !== "All" && p.category !== f.category) return false;
-    if (f.supplier !== "All" && p.supplier !== f.supplier) return false;
-    if (f.stage === UNRECOGNISED_STAGE) {
-      if (!p.stage || !known || known.has(p.stage)) return false;
-    } else if (f.stage !== "All" && p.stage !== f.stage) return false;
+    if (f.category.length && !f.category.includes(p.category)) return false;
+    if (f.supplier.length && !f.supplier.includes(p.supplier)) return false;
+    const stageMatch = (s: string) => (s === UNRECOGNISED_STAGE ? !!p.stage && !!known && !known.has(p.stage) : p.stage === s);
+    if (f.stage.length && !f.stage.some(stageMatch)) return false;
     if (from !== null || to !== null) {
       const t = p.submittedAt?.getTime();
       if (t === undefined) return false;
@@ -695,21 +703,20 @@ export function computeKpis(plans: TestPlan[], asOf: Date): Kpis {
 }
 
 // ── Chart & list selectors ──────────────────────────────────────────────────
-export function plansByCategory(plans: TestPlan[]) {
-  return options(plans, (p) => p.category).map((category) => {
+// `alsoShow` adds categories that have no plans here, as all-zero rows after the others.
+export function plansByCategory(plans: TestPlan[], alsoShow: string[] = []) {
+  return [...new Set([...options(plans, (p) => p.category), ...alsoShow])].map((category) => {
     const inCat = plans.filter((p) => p.category === category);
-    const waiting = inCat.filter(isWaiting);
     const row: Record<string, string | number> = {
       category,
       short: SHORT[category] ?? category,
       total: inCat.length,
       mp: inCat.filter((p) => p.id.startsWith("LG_MP_")).length, // MP plans; IOsense may list them apart from REL
-      waiting: waiting.length,
+      waiting: inCat.filter(isWaiting).length,
       overdue: inCat.filter(isOverdue).length,
-      onTarget: waiting.length ? Math.round(((waiting.length - inCat.filter(isOverdue).length) / waiting.length) * 100) : 100,
     };
     PHASES.forEach((ph) => (row[ph] = inCat.filter((p) => p.phase === ph).length));
-    return row as { category: string; short: string; total: number; mp: number; waiting: number; overdue: number; onTarget: number } & Record<Phase, number>;
+    return row as { category: string; short: string; total: number; mp: number; waiting: number; overdue: number } & Record<Phase, number>;
   });
 }
 
