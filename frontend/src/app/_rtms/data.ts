@@ -189,9 +189,9 @@ export function categoryOf(planId: string): string {
   return CATEGORY_CODES[code] ?? code.charAt(0) + code.slice(1).toLowerCase();
 }
 
-// Testing categories (TESTINGCATEGORY, TESTINGCATEGORY2, …) hold dummy data: their plans, reports and runs
-// are dropped when the dataset is built, so they never reach a figure, filter or list.
-const isHiddenPlan = (planId: string) => /^TESTINGCATEGORY\d*$/.test(categoryCode(planId) ?? "");
+// Test categories hold dummy data under changing names (TESTINGCATEGORY2, CATEGORYTEST, TESTING20…), so any code
+// containing TEST is dropped when the dataset is built and never reaches a figure, filter or list. No product code has it.
+const isHiddenPlan = (planId: string) => (categoryCode(planId) ?? "").includes("TEST");
 
 interface Approval {
   planId: string;
