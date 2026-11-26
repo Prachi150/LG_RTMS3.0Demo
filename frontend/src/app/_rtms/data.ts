@@ -789,10 +789,8 @@ export function stageLoad(plans: TestPlan[]): StageLoad[] {
     .sort((a, b) => (a.kind === b.kind ? b.count - a.count : a.kind === "Plan" ? -1 : 1));
 }
 
-// Weekly trend: plans submitted, result reports requested, plans completed and plans rejected.
-// Completed counts on the report's last sign-off; rejected on the rejection record, or on the
-// submission date when the export holds no rejection record.
-export function weeklyFlow(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
+// Week-long buckets ending at the range end (or the data date): at least 4, at most 26.
+function weekBuckets(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
   const end = range?.to ?? asOf.getTime();
   const first =
     range?.from ??
@@ -800,10 +798,28 @@ export function weeklyFlow(plans: TestPlan[], asOf: Date, range?: { from: number
   const weeks = Math.min(26, Math.max(4, Math.ceil((end - first) / (7 * DAY_MS))));
   return Array.from({ length: weeks }, (_, i) => {
     const to = end - (weeks - 1 - i) * 7 * DAY_MS;
-    const from = to - 7 * DAY_MS;
+    return { from: to - 7 * DAY_MS, to, week: fmtDate(new Date(to - 6 * DAY_MS)) };
+  });
+}
+
+// Running total of plans submitted up to the end of each week, split by each plan's current phase.
+export function cumulativeByPhase(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
+  return weekBuckets(plans, asOf, range).map(({ to, week }) => {
+    const upTo = plans.filter((p) => p.submittedAt && p.submittedAt.getTime() <= to);
+    const row: Record<string, string | number> = { week, total: upTo.length };
+    PHASES.forEach((ph) => (row[ph] = upTo.filter((p) => p.phase === ph).length));
+    return row as { week: string; total: number } & Record<Phase, number>;
+  });
+}
+
+// Weekly trend: plans submitted, result reports requested, plans completed and plans rejected.
+// Completed counts on the report's last sign-off; rejected on the rejection record, or on the
+// submission date when the export holds no rejection record.
+export function weeklyFlow(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
+  return weekBuckets(plans, asOf, range).map(({ from, to, week }) => {
     const inWeek = (d: Date | null | undefined) => !!d && d.getTime() > from && d.getTime() <= to;
     return {
-      week: fmtDate(new Date(from + DAY_MS)),
+      week,
       "Plans submitted": plans.filter((p) => inWeek(p.uploadedAt)).length,
       "Reports requested": plans.filter((p) => inWeek(p.report?.requestedAt)).length,
       Completed: plans.filter((p) => p.phase === "Completed" && inWeek(p.report?.waitingSince)).length,

@@ -66,8 +66,8 @@ export default function StatusPanel({
     return () => clearTimeout(t);
   }, [activeKpi, selectNonce]);
 
-  const panelTabs: { id: PanelMode; label: string; count: number; tip: string }[] = [
-    { id: "queue", label: "Sign-off Queue", count: queue.length, tip: "Waiting for sign-off, longest first" },
+  const panelTabs: { id: PanelMode; label: string; short?: string; count: number; tip: string }[] = [
+    { id: "queue", label: "Sign-off Queue", short: "Sign-off", count: queue.length, tip: "Waiting for sign-off, longest first" },
     { id: "testing", label: "Testing", count: testingList.length, tip: "Being tested, least progress first" },
     { id: "completed", label: "Completed", count: completedList.length, tip: "Signed off, newest first" },
     { id: "rejected", label: "Rejected", count: rejectedList.length, tip: "Rejected test plans and reports with the reason, newest first" },
@@ -119,21 +119,28 @@ export default function StatusPanel({
   return (
     <div ref={panelRef} className={`rounded-2xl ${glow ? "ring-2 ring-slate-900 ring-offset-2 transition" : "transition"} ${className}`}>
       <Card className="h-full">
-        {/* one row when the panel is wide enough; otherwise a 2×2 grid with each count under its label,
-            so a long tab like "Sign-off Queue 180" never spills out of its pill */}
+        {/* one row: full labels when the panel is wide, "Sign-off" and smaller text when it is narrow;
+            on phones a 2×2 grid with each count under its label, so no tab spills out of its pill */}
         <div className="@container">
-          <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 @[460px]:flex">
+          <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 @[340px]:flex @[340px]:gap-0.5">
             {panelTabs.map((t) => (
               <Tip
                 as="button"
                 key={t.id}
                 tip={t.tip}
                 onClick={() => setMode(t.id)}
-                className={`flex flex-col items-center justify-center whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] font-semibold transition @[460px]:flex-auto @[460px]:flex-row @[460px]:gap-1.5 @[460px]:py-2 ${
+                className={`flex flex-col items-center justify-center whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition @[340px]:flex-auto @[340px]:flex-row @[340px]:gap-1 @[340px]:px-1.5 @[340px]:py-2 @[440px]:text-[13px] ${
                   mode === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                {t.label}
+                {t.short ? (
+                  <>
+                    <span className="@[440px]:hidden">{t.short}</span>
+                    <span className="hidden @[440px]:inline">{t.label}</span>
+                  </>
+                ) : (
+                  t.label
+                )}
                 <span className="text-xs font-semibold tabular-nums text-slate-500">{t.count}</span>
               </Tip>
             ))}
