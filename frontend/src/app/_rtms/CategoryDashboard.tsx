@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, RotateCcw } from "lucide-react";
-import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer } from "recharts";
 import {
   TestPlan,
   applyFilters,
@@ -17,8 +16,9 @@ import {
   progressOf,
   stageOptions,
 } from "./data";
-import { Card, COLORS, EmptyRow, PHASE_COLOR, Pager, ProgressBar, StatusBadge, TD, TH, TOOLTIP_STYLE, TR, WaitPill, shortId, usePaged } from "./ui";
-import KpiCards, { KpiId } from "./KpiCards";
+import { Card, EmptyRow, PHASE_COLOR, Pager, ProgressBar, StatusBadge, TD, TH, Tip, TR, Truncate, WaitPill, shortId, testsTip, usePaged } from "./ui";
+import KpiCards, { KpiId, PHASE_KPI } from "./KpiCards";
+import Pie3D from "./Pie3D";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import InsightsBar from "./InsightsBar";
 import StatusPanel from "./StatusPanel";
@@ -116,7 +116,9 @@ export default function CategoryDashboard({
         <FilterSelect label="Supplier" value={supplierF} options={countOptions(inCategory, (p) => p.supplier)} onChange={setSupplierF} />
         <FilterSelect label="Stage" value={stageF} options={stageOptions(inCategory, knownStages)} onChange={setStageF} />
         {filtersActive && (
-          <button
+          <Tip
+            as="button"
+            tip="Clear filters (back to This Week)"
             onClick={() => {
               setSupplierF([]);
               setStageF([]);
@@ -126,7 +128,7 @@ export default function CategoryDashboard({
           >
             <RotateCcw className="h-4 w-4" />
             Reset
-          </button>
+          </Tip>
         )}
       </div>
 
@@ -138,7 +140,11 @@ export default function CategoryDashboard({
         <TimelineRiskTab plans={plans} asOf={asOf} range={range} onOpen={onOpen} focus={riskFocus} focusNonce={focusNonce} />
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <Card title={`${category} — all test plans`} className="xl:col-span-2">
+          <Card
+            title={`${category} — all test plans`}
+            info="Click a row for full details"
+            className="xl:col-span-2"
+          >
             <div className="-mx-1 overflow-x-auto">
               <table className="w-full min-w-[760px] table-fixed text-left text-[13px]">
                 <colgroup>
@@ -166,18 +172,16 @@ export default function CategoryDashboard({
                     return (
                       <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
                         <td className={TD}>
-                          <div className="font-bold text-slate-900" title={p.id}>
-                            {shortId(p.id)}
+                          <div className="font-bold text-slate-900">
+                            <Tip tip={p.id}>{shortId(p.id)}</Tip>
                           </div>
-                          <div className="truncate text-slate-500">{p.partName || p.name}</div>
+                          <Truncate className="text-slate-500">{p.partName || p.name}</Truncate>
                         </td>
                         <td className={TD}>
-                          <div className="truncate text-slate-700" title={p.supplier}>
-                            {p.supplier || "—"}
-                          </div>
+                          <Truncate className="text-slate-700">{p.supplier || "—"}</Truncate>
                         </td>
                         <td className={TD}>
-                          <div className="truncate font-semibold text-slate-800">{p.stage ?? "—"}</div>
+                          <Truncate className="font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
                           {open && p.waitingDays !== null && (
                             <div className="mt-1">
                               <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
@@ -186,16 +190,16 @@ export default function CategoryDashboard({
                         </td>
                         <td className={TD}>
                           {pr.total === null && pr.done === 0 ? (
-                            <span className="text-slate-400">—</span>
+                            <Tip tip="No test count, none done" className="text-slate-400">
+                              —
+                            </Tip>
                           ) : (
-                            <>
-                              <div className="w-20">
-                                <ProgressBar value={pr.pct ?? 0} />
-                              </div>
+                            <Tip as="div" tip={testsTip(pr)} className="w-20">
+                              <ProgressBar value={pr.pct ?? 0} />
                               <span className="text-xs tabular-nums text-slate-500">
                                 {pr.done}/{pr.total ?? "?"}
                               </span>
-                            </>
+                            </Tip>
                           )}
                         </td>
                         <td className={`${TD} tabular-nums text-slate-700`}>{fmtDate(p.submittedAt)}</td>
@@ -217,18 +221,12 @@ export default function CategoryDashboard({
           </Card>
 
           <div className="flex flex-col gap-5">
-            <Card title="Lifecycle Distribution">
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie data={dist} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} paddingAngle={2} stroke="none">
-                    {dist.map((d) => (
-                      <Cell key={d.name} fill={PHASE_COLOR[d.name]} />
-                    ))}
-                  </Pie>
-                  <Legend iconType="circle" iconSize={9} wrapperStyle={{ fontSize: 13, color: COLORS.muted }} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} />
-                </PieChart>
-              </ResponsiveContainer>
+            <Card title="Lifecycle Distribution" info="Plans in each lifecycle phase. Click a slice to see those plans">
+              <Pie3D
+                height={220}
+                data={dist.map((d) => ({ name: d.name, value: d.value, color: PHASE_COLOR[d.name] }))}
+                onSelect={(name) => onSelectKpi(PHASE_KPI[name])}
+              />
             </Card>
 
             <StatusPanel plans={plans} activeKpi={activeKpi} selectNonce={focusNonce} onOpen={onOpen} className="flex-1" />

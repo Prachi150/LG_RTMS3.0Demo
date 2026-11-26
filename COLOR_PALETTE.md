@@ -133,6 +133,8 @@ Share of plans on time. Gauge track: `#eef1f5`.
 | Keyboard focus ring | `#2b7fff` at 40% | focus-visible:ring-2 ring-blue-500/40 |
 | Dropdown checkmark, links | `#155dfc` | text-blue-600 |
 | Dropdown hovered row | `#f1f5f9` | bg-slate-100 |
+| Hover tooltip | `#0f172b` fill, white 12px text, 6px radius, one short line (at most 320px) | bg-slate-900 text-xs text-white rounded-md shadow-lg |
+| Info icon (i) | `#90a1b9`, hover `#314158` | text-slate-400 hover:text-slate-700 |
 | Table header | `#62748e`, uppercase | text-xs font-semibold uppercase tracking-wide text-slate-500 |
 | Table row | `#f1f5f9` divider, hover `#f8fafc` | border-b border-slate-100 hover:bg-slate-50 |
 
@@ -287,6 +289,7 @@ Class recipes used across the RTMS components:
 | Selected chip | `bg-slate-900 text-white` |
 | Segmented control | `bg-slate-100 p-1`, active `bg-white shadow-sm text-slate-900` |
 | Focus ring | `focus-visible:ring-2 focus-visible:ring-blue-500/40` |
+| Hover tooltip | `max-w-[320px] rounded-md bg-slate-900 px-2 py-1 text-xs font-medium leading-snug text-white shadow-lg` |
 | Table header | `text-xs font-semibold uppercase tracking-wide text-slate-500` |
 | Table row | `border-b border-slate-100 hover:bg-slate-50` |
 

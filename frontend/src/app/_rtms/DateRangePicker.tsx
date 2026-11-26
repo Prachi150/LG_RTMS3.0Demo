@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { DateRange, RANGE_PRESETS, RangePreset, resolveRange } from "./data";
 import { PANEL, usePopover } from "./controls";
+import { Tip } from "./ui";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -35,6 +36,20 @@ export function rangeSummary(r: DateRange, asOf: Date) {
   if (from === null && to === null) return "All dates";
   if (from !== null && to !== null) return `${fmtDay(from)} - ${fmtDay(to)}`;
   return from !== null ? `From ${fmtDay(from)}` : `Until ${fmtDay(to!)}`;
+}
+
+// The range is applied to each test plan's submission date.
+function rangeTip(r: DateRange, asOf: Date) {
+  const { from, to } = resolveRange(r, asOf);
+  const when =
+    from !== null && to !== null
+      ? `between ${fmtDay(from)} and ${fmtDay(to)}`
+      : from !== null
+      ? `from ${fmtDay(from)}`
+      : to !== null
+      ? `until ${fmtDay(to)}`
+      : "on any date";
+  return `Plans submitted ${when}`;
 }
 
 function Field({
@@ -151,15 +166,15 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
 
   return (
     <div ref={ref} className="relative">
-      <button
-        type="button"
+      <Tip
+        as="button"
+        tip={rangeTip(value, asOf)}
         onClick={() => {
           if (open) return setOpen(false);
           load(value);
           setOpen(true);
         }}
         aria-expanded={open}
-        title={rangeSummary(value, asOf)}
         className={`flex h-9 items-center gap-2 rounded-lg border bg-white pl-3 pr-2 text-[13px] transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
           value.preset !== "all" ? "border-slate-400" : "border-slate-200"
         }`}
@@ -168,7 +183,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
         <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">{presetLabel(value.preset)}</span>
         <span className="hidden max-w-[260px] truncate tabular-nums text-slate-800 sm:inline">{rangeSummary(value, asOf)}</span>
         <CalendarDays className="h-4 w-4 text-slate-500" />
-      </button>
+      </Tip>
 
       {open && (
         <div className={`${PANEL} flex w-[min(620px,calc(100vw-2rem))] flex-col overflow-hidden`}>

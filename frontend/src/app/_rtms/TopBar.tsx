@@ -2,12 +2,23 @@ import { LayoutGrid, TrendingUp, RotateCcw, RefreshCw } from "lucide-react";
 import { DEFAULT_FILTERS, Filters, fmtDateTime } from "./data";
 import { FilterSelect, Option, Segmented } from "./controls";
 import DateRangePicker from "./DateRangePicker";
+import { Tip } from "./ui";
 
 export type Tab = "status" | "timeline";
 
-export const TAB_ITEMS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: "status", label: "Lifecycle Status", icon: <LayoutGrid className="h-4 w-4" /> },
-  { id: "timeline", label: "Approvals & Ageing", icon: <TrendingUp className="h-4 w-4" /> },
+export const TAB_ITEMS: { id: Tab; label: string; icon: React.ReactNode; tip: string }[] = [
+  {
+    id: "status",
+    label: "Lifecycle Status",
+    icon: <LayoutGrid className="h-4 w-4" />,
+    tip: "Where each plan is in its lifecycle",
+  },
+  {
+    id: "timeline",
+    label: "Approvals & Ageing",
+    icon: <TrendingUp className="h-4 w-4" />,
+    tip: "Sign-off waits and rejections",
+  },
 ];
 
 export default function TopBar({
@@ -53,32 +64,37 @@ export default function TopBar({
 
       <div className="ml-auto flex items-center gap-2">
         {dirty && (
-          <button
+          <Tip
+            as="button"
+            tip="Clear filters (back to This Week)"
             onClick={() => setFilters(DEFAULT_FILTERS)}
             className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-100"
           >
             <RotateCcw className="h-4 w-4" />
             Reset
-          </button>
+          </Tip>
         )}
-        <span
-          title={`Data as of ${fmtDateTime(asOf)}`}
+        <Tip
+          tip={
+            source === "live" ? `Loaded ${fmtDateTime(asOf)}` : `Exported ${fmtDateTime(asOf)}`
+          }
           className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-[13px] font-semibold text-slate-700"
         >
           <span className={`h-2 w-2 rounded-full ${source === "live" ? "bg-emerald-500" : "bg-slate-400"}`} />
           {source === "live"
             ? `Live · ${asOf.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
             : `Snapshot · ${asOf.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}`}
-        </span>
+        </Tip>
         {onRefresh && (
-          <button
+          <Tip
+            as="button"
+            tip="Reload from IOsense"
             onClick={onRefresh}
-            title="Reload from IOsense"
             aria-label="Reload from IOsense"
             className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
           >
             <RefreshCw className="h-4 w-4" />
-          </button>
+          </Tip>
         )}
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { Lightbulb, ChevronRight } from "lucide-react";
 import { TestPlan, stageLoad, waitingQueue, computeKpis } from "./data";
 import { RiskFocus } from "./TimelineRiskTab";
-import { shortId } from "./ui";
+import { InfoTip, shortId, Tip } from "./ui";
 
 export default function InsightsBar({
   plans,
@@ -19,7 +19,7 @@ export default function InsightsBar({
   if (oldest && oldest.waitingDays !== null) {
     chips.push({
       tone: "risk",
-      text: `${shortId(oldest.id)} waiting ${oldest.waitingDays}d at ${oldest.stage ?? "sign-off"} — longest open sign-off`,
+      text: `${shortId(oldest.id)} pending ${oldest.waitingDays}d at ${oldest.stage ?? "sign-off"} — longest open sign-off`,
       focus: "waiting",
     });
   }
@@ -55,17 +55,20 @@ export default function InsightsBar({
       <span className="mr-1 flex items-center gap-1.5 text-[13px] font-semibold text-slate-500">
         <Lightbulb className="h-4 w-4" />
         Insights
+        <InfoTip label="About Insights" tip="Based on the plans in view" />
       </span>
       {chips.map((c, i) => (
-        <button
+        <Tip
+          as="button"
           key={i}
+          tip="Open in Approvals & Ageing"
           onClick={() => onFocus(c.focus)}
           className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-900"
         >
           <span className={`h-2 w-2 shrink-0 rounded-full ${dot[c.tone]}`} />
           {c.text}
           <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-600" />
-        </button>
+        </Tip>
       ))}
       {chips.length === 0 && (
         <span className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-slate-700">

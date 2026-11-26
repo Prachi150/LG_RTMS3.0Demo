@@ -6,21 +6,21 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
 } from "recharts";
 import { ChevronRight } from "lucide-react";
 import { TestPlan, PHASES, plansByCategory, phaseDistribution, WAIT_TARGET_DAYS } from "./data";
-import { KpiId } from "./KpiCards";
+import { KpiId, PHASE_KPI } from "./KpiCards";
 import StatusPanel from "./StatusPanel";
-import { AXIS_TICK, Card, COLORS, PHASE_COLOR, Pager, TOOLTIP_STYLE, usePaged } from "./ui";
+import Pie3D from "./Pie3D";
+import { AXIS_TICK, Bar3D, Card, COLORS, PHASE_COLOR, Pager, Tip, TOOLTIP_STYLE, Truncate, usePaged } from "./ui";
+
+const OVERALL = "\u0000overall"; // the overall bar's key; cannot collide with a category name
 
 export default function TestStatusTab({
   plans,
   listedCategories = [],
   onOpenCategory,
+  onSelectKpi,
   onOpen,
   activeKpi,
   selectNonce = 0,
@@ -28,20 +28,24 @@ export default function TestStatusTab({
   plans: TestPlan[];
   listedCategories?: string[]; // shown even with no plans in view
   onOpenCategory: (c: string) => void;
+  onSelectKpi: (id: KpiId) => void;
   onOpen: (p: TestPlan) => void;
   activeKpi?: KpiId | null;
   selectNonce?: number;
 }) {
   const byCat = plansByCategory(plans, listedCategories);
+  // the overall bar sits first, beside the category-wise ones
+  const overall = { ...plansByCategory(plans.map((p) => ({ ...p, category: OVERALL })))[0], short: "Overall" };
+  const bars = plans.length ? [overall, ...byCat] : byCat;
   const dist = phaseDistribution(plans).filter((d) => d.value > 0);
   const cats = usePaged([...byCat].sort((a, b) => b.total - a.total), 6);
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Card title="Plans by Category">
+        <Card title="Plans by Category" info="Overall and per category, split by phase. Click a category bar to open it">
           <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={byCat} margin={{ top: 6, right: 6, left: -14, bottom: 0 }}>
+            <BarChart data={bars} margin={{ top: 14, right: 14, left: -14, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
               {/* tilted + truncated so long category names don't overlap; the tooltip shows the full name */}
               <XAxis
@@ -57,38 +61,44 @@ export default function TestStatusTab({
               <Tooltip
                 contentStyle={TOOLTIP_STYLE}
                 cursor={{ fill: "#f1f5f9" }}
-                labelFormatter={(_, p) => p?.[0]?.payload?.category ?? ""}
+                labelFormatter={(_, p) => {
+                  const c = p?.[0]?.payload?.category ?? "";
+                  return c === OVERALL ? "All categories" : c;
+                }}
               />
-              {PHASES.map((ph, i) => (
+              {PHASES.map((ph) => (
                 <Bar
                   key={ph}
                   dataKey={ph}
                   stackId="a"
                   fill={PHASE_COLOR[ph]}
-                  radius={i === PHASES.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                  shape={<Bar3D />}
+                  cursor="pointer"
+                  onClick={(d: { payload?: { category?: string } }) => {
+                    const c = d.payload?.category;
+                    if (c && c !== OVERALL) onOpenCategory(c);
+                  }}
                 />
               ))}
             </BarChart>
           </ResponsiveContainer>
         </Card>
 
-        <Card title="Lifecycle Distribution">
-          <ResponsiveContainer width="100%" height={260}>
-            <PieChart>
-              <Pie data={dist} dataKey="value" nameKey="name" innerRadius={58} outerRadius={88} paddingAngle={2} stroke="none">
-                {dist.map((d) => (
-                  <Cell key={d.name} fill={PHASE_COLOR[d.name]} />
-                ))}
-              </Pie>
-              <Legend iconType="circle" iconSize={9} wrapperStyle={{ fontSize: 13, color: COLORS.muted }} />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
-            </PieChart>
-          </ResponsiveContainer>
+        <Card title="Lifecycle Distribution" info="Plans in each lifecycle phase. Click a slice to see those plans">
+          <Pie3D
+            height={260}
+            data={dist.map((d) => ({ name: d.name, value: d.value, color: PHASE_COLOR[d.name] }))}
+            onSelect={(name) => onSelectKpi(PHASE_KPI[name])}
+          />
         </Card>
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
-        <Card title="Category Overview" className="xl:col-span-3">
+        <Card
+          title="Category Overview"
+          info="Click a tile to open that category"
+          className="xl:col-span-3"
+        >
           {/* tiles share the panel's height (it matches the queue beside it); an odd last tile spans both columns */}
           <div className="grid flex-1 auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2">
             {cats.rows.map((c, i) => {
@@ -102,27 +112,29 @@ export default function TestStatusTab({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[15px] font-bold text-slate-900">{c.category}</span>
+                    <Truncate className="text-[15px] font-bold text-slate-900">{c.category}</Truncate>
                     <span className="flex shrink-0 items-center gap-1 text-[13px] text-slate-500">
                       {c.total} {c.total === 1 ? "plan" : "plans"}
-                      {c.mp > 0 && ` · ${c.mp} MP`}
+                      {c.mp > 0 && (
+                        <Tip tip="Plans with an LG_MP_ ID">· {c.mp} MP</Tip>
+                      )}
                       <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-700" />
                     </span>
                   </div>
                   {/* on the wide tile, keep the stat columns under the half-width tiles' columns */}
                   <div className={`mt-auto grid grid-cols-3 gap-2 pt-3 ${wide ? "sm:w-[calc(50%-23px)]" : ""}`}>
-                    <div>
+                    <Tip as="div" tip="Waiting for sign-off">
                       <div className="text-xl font-bold tabular-nums text-slate-900">{c.waiting}</div>
                       <div className="text-xs text-slate-500">in sign-off</div>
-                    </div>
-                    <div>
+                    </Tip>
+                    <Tip as="div" tip="Approved, being tested">
                       <div className="text-xl font-bold tabular-nums text-slate-900">{c.Testing}</div>
                       <div className="text-xs text-slate-500">testing</div>
-                    </div>
-                    <div>
+                    </Tip>
+                    <Tip as="div" tip={`Sign-offs waiting over ${WAIT_TARGET_DAYS} days`}>
                       <div className={`text-xl font-bold tabular-nums ${c.overdue ? "text-red-600" : "text-slate-900"}`}>{c.overdue}</div>
                       <div className="text-xs text-slate-500">waiting &gt; {WAIT_TARGET_DAYS}d</div>
-                    </div>
+                    </Tip>
                   </div>
                 </button>
               );

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
+import { Tip } from "./ui";
 
 // Closes a popover on outside click or Escape.
 export function usePopover() {
@@ -62,6 +63,7 @@ export function FilterSelect({
   const toggle = (v: string) => onChange(v === ALL ? [] : value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
   // picks in option order, so the trigger names the same one first however they were clicked
   const picked = [...options.filter((o) => value.includes(o.value)), ...value.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: v }))];
+  const pickedText = picked.map((o) => o.label).join(", ");
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") setCursor((c) => Math.min(shown.length - 1, c + 1));
     else if (e.key === "ArrowUp") setCursor((c) => Math.max(0, c - 1));
@@ -72,15 +74,16 @@ export function FilterSelect({
 
   return (
     <div ref={ref} className="relative" onKeyDown={open ? onKey : undefined}>
-      <button
-        type="button"
+      {/* the trigger shows only the first pick, so the tooltip names them all (or a long one in full) */}
+      <Tip
+        as="button"
+        tip={picked.length > 1 || pickedText.length > 24 ? `${label}: ${pickedText}` : null}
         onClick={() => {
           setOpen(!open);
           setCursor(Math.max(0, shown.findIndex((o) => isOn(o.value))));
         }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={picked.length > 1 ? picked.map((o) => o.label).join(", ") : undefined}
         className={`${TRIGGER} ${picked.length ? "border-slate-400" : "border-slate-200"}`}
       >
         <span className="text-slate-500">{label}</span>
@@ -89,7 +92,7 @@ export function FilterSelect({
           <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700">+{picked.length - 1}</span>
         )}
         <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
-      </button>
+      </Tip>
 
       {open && (
         <div className={`${PANEL} w-[300px] p-1.5`}>
@@ -133,9 +136,9 @@ export function FilterSelect({
                     >
                       {on && <Check className="h-3 w-3" strokeWidth={3} />}
                     </span>
-                    <span className="min-w-0 flex-1 truncate" title={o.label}>
+                    <Tip tip={o.label} ifTruncated className="min-w-0 flex-1 truncate">
                       {o.label}
-                    </span>
+                    </Tip>
                     {o.count !== undefined && <span className="tabular-nums text-xs text-slate-500">{o.count}</span>}
                   </li>
                 </React.Fragment>
@@ -175,13 +178,15 @@ export function Segmented<T extends string>({
 }: {
   value: T;
   onChange: (v: T) => void;
-  items: { id: T; label: string; icon?: React.ReactNode }[];
+  items: { id: T; label: string; icon?: React.ReactNode; tip?: string }[];
 }) {
   return (
     <div className="flex w-full items-center gap-0.5 rounded-xl bg-slate-100 p-1 sm:w-auto sm:shrink-0">
       {items.map((t) => (
-        <button
+        <Tip
+          as="button"
           key={t.id}
+          tip={t.tip}
           onClick={() => onChange(t.id)}
           className={`flex h-8 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-semibold transition sm:flex-none sm:px-3.5 ${
             value === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
@@ -189,7 +194,7 @@ export function Segmented<T extends string>({
         >
           {t.icon}
           {t.label}
-        </button>
+        </Tip>
       ))}
     </div>
   );

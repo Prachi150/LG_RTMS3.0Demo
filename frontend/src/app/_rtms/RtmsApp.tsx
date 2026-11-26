@@ -9,7 +9,20 @@ import TestStatusTab from "./TestStatusTab";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
-import { applyFilters, buildDataset, computeKpis, countOptions, Dataset, DEFAULT_FILTERS, Filters, knownStageSet, stageOptions, TestPlan, categoryOf, PRODUCT_CATEGORIES } from "./data";
+import {
+  applyFilters,
+  buildDataset,
+  computeKpis,
+  countOptions,
+  Dataset,
+  DEFAULT_FILTERS,
+  Filters,
+  knownStageSet,
+  stageOptions,
+  TestPlan,
+  categoryOf,
+  PRODUCT_CATEGORIES,
+} from "./data";
 import { AuthRequiredError, fetchTables } from "./source";
 import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
@@ -244,6 +257,7 @@ export default function RtmsApp() {
                 <TestStatusTab
                   plans={plans}
                   listedCategories={listedCategories}
+                  onSelectKpi={onSelectKpi}
                   onOpenCategory={setOpenCategory}
                   onOpen={setOpenPlan}
                   activeKpi={activeKpi}

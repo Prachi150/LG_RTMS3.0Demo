@@ -1,7 +1,17 @@
 import { useEffect, useRef } from "react";
 import { Check, X, FileText, ExternalLink, Circle } from "lucide-react";
-import { Step, TestPlan, fmtDate, fmtDateTime, fmtDuration, fmtHours, progressOf, isOverdue, STALE_AFTER_HOURS } from "./data";
-import { ProgressBar, StatusBadge, WaitPill } from "./ui";
+import { Step, TestItem, TestPlan, fmtDate, fmtDateTime, fmtDuration, fmtHours, progressOf, isOverdue, STALE_AFTER_HOURS } from "./data";
+import { ProgressBar, StatusBadge, Tip, WaitPill, testsTip } from "./ui";
+
+// Where one test item stands, its pill colour and what that means.
+const ITEM_STATE = {
+  "Result uploaded": { cls: "bg-green-50 text-green-700", tip: "" },
+  Running: { cls: "bg-blue-50 text-blue-700", tip: "Test run in progress" },
+  Tested: { cls: "bg-cyan-50 text-cyan-700", tip: "Run finished, no result yet" },
+  Pending: { cls: "bg-slate-50 text-slate-500", tip: "Not tested yet" },
+};
+const itemState = (i: TestItem): keyof typeof ITEM_STATE =>
+  i.result ? "Result uploaded" : i.runs.some((r) => r.running) ? "Running" : i.runs.length ? "Tested" : "Pending";
 
 // ["OK","OK","NG"] → "OK ×2, NG"
 function summarise(remarks: string[]) {
@@ -25,12 +35,12 @@ function FileLink({ href, label }: { href: string; label: string }) {
   if (!href) return null;
   if (!isFileUrl(href))
     return (
-      <span
-        title={`The link stored in IOsense does not point to a file: ${href}`}
+      <Tip
+        tip="The IOsense link is not a file"
         className="flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-[13px] font-medium text-slate-500"
       >
         <FileText className="h-3.5 w-3.5" /> {label}: no file attached
-      </span>
+      </Tip>
     );
   return (
     <a
@@ -46,6 +56,8 @@ function FileLink({ href, label }: { href: string; label: string }) {
 
 function Steps({ steps, empty }: { steps: Step[]; empty: string }) {
   if (steps.length === 0) return <p className="text-[13px] text-slate-500">{empty}</p>;
+  // stages after a rejection will not be asked to approve
+  const halted = steps.some((s) => s.state === "rejected");
   return (
     <ol className="space-y-2">
       {steps.map((s) => (
@@ -78,11 +90,17 @@ function Steps({ steps, empty }: { steps: Step[]; empty: string }) {
               {s.state === "approved"
                 ? [s.approvedBy ? `Approved by ${s.approvedBy}` : "Approved", s.at && fmtDateTime(s.at)].filter(Boolean).join(" · ")
                 : s.state === "current"
-                ? "Waiting for sign-off"
+                ? "Approval pending"
                 : s.state === "rejected"
-                ? "Rejected here"
-                : "Not reached"}
-              {s.remarks && <span className="text-slate-500"> · “{s.remarks}”</span>}
+                ? [s.approvedBy ? `Rejected by ${s.approvedBy}` : "Rejected", s.at && fmtDateTime(s.at)].filter(Boolean).join(" · ")
+                : halted
+                ? "Not needed: rejected at an earlier stage"
+                : "Awaiting approval"}
+              {s.remarks ? (
+                <span className="text-slate-500"> · “{s.remarks}”</span>
+              ) : (
+                s.state === "rejected" && <span className="text-slate-400"> · no reason recorded</span>
+              )}
             </div>
           </div>
         </li>
@@ -136,8 +154,16 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
             {plan.waitingDays !== null && (plan.phase === "Plan Approval" || plan.phase === "Report Approval") && (
               <div className="mt-1">
                 <WaitPill days={plan.waitingDays} overdue={isOverdue(plan)} />
-                <span className="text-[13px] text-slate-500"> waiting at {plan.stage}</span>
+                <span className="text-[13px] text-slate-500"> pending at {plan.stage}</span>
               </div>
+            )}
+            {plan.rejection && (
+              <p className="mt-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[13px] text-slate-700">
+                <b>
+                  {plan.rejection.kind} rejected{plan.rejection.stage ? ` at ${plan.rejection.stage}` : ""}:
+                </b>{" "}
+                {plan.rejection.reason || <span className="text-slate-500">no reason recorded in IOsense</span>}
+              </p>
             )}
           </div>
           <button ref={closeRef} onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700">
@@ -174,9 +200,9 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
           <section className="rounded-2xl border border-slate-200/80 bg-white p-4">
             <div className="mb-3 flex items-baseline justify-between">
               <h3 className="text-sm font-bold text-slate-900">2 · Testing &amp; result upload</h3>
-              <span className="text-[13px] font-semibold text-slate-500">
+              <Tip tip={testsTip(pr)} className="text-[13px] font-semibold text-slate-500">
                 {pr.done}/{pr.total ?? "?"} tests done{pr.running > 0 && ` · ${pr.running} running`}
-              </span>
+              </Tip>
             </div>
             <ProgressBar value={pr.pct ?? 0} />
             {plan.items.length > 0 ? (
@@ -206,19 +232,9 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                         </div>
                       )}
                     </div>
-                    <span
-                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[13px] font-bold ${
-                        i.result
-                          ? "bg-green-50 text-green-700"
-                          : i.runs.some((r) => r.running)
-                          ? "bg-blue-50 text-blue-700"
-                          : i.runs.length
-                          ? "bg-cyan-50 text-cyan-700"
-                          : "bg-slate-50 text-slate-500"
-                      }`}
-                    >
-                      {i.result ? "Result uploaded" : i.runs.some((r) => r.running) ? "Running" : i.runs.length ? "Tested" : "Pending"}
-                    </span>
+                    <Tip tip={ITEM_STATE[itemState(i)].tip} className={`shrink-0 rounded-md px-1.5 py-0.5 text-[13px] font-bold ${ITEM_STATE[itemState(i)].cls}`}>
+                      {itemState(i)}
+                    </Tip>
                   </li>
                 ))}
               </ul>
@@ -250,14 +266,17 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                             .join(" · ")}
                         </div>
                       </div>
-                      <span
-                        title={
+                      <Tip
+                        tip={[
                           r.status === "Not closed"
-                            ? `Log record still says "${r.loggedStatus}", but its planned end passed more than ${STALE_AFTER_HOURS} h ago`
+                            ? `Log says "${r.loggedStatus}", planned end ${STALE_AFTER_HOURS}+ h ago`
                             : r.loggedStatus && r.loggedStatus !== r.status
-                            ? `Log record says "${r.loggedStatus}"; shown as ${r.status} from its times and uploaded results`
-                            : undefined
-                        }
+                            ? `Log says "${r.loggedStatus}"`
+                            : "",
+                          r.overPlan ? "Ran past planned hours" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                         className={`shrink-0 rounded-md px-1.5 py-0.5 text-[13px] font-bold ${
                           r.overPlan
                             ? "bg-red-50 text-red-600"
@@ -272,7 +291,7 @@ export default function PlanDetail({ plan, onClose }: { plan: TestPlan | null; o
                       >
                         {r.status}
                         {r.overPlan && " · over plan"}
-                      </span>
+                      </Tip>
                     </li>
                   ))}
                 </ul>

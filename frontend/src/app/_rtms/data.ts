@@ -25,7 +25,7 @@ export interface Step {
   stage: string;
   approvers: string[]; // names configured for the stage
   state: StepState;
-  approvedBy?: string; // email from the approval record
+  approvedBy?: string; // email from the approval (or, on a rejected step, the rejection) record
   remarks?: string;
   at?: Date;
 }
@@ -98,6 +98,9 @@ export interface TestPlan {
   resultsUploaded: number;
   waitingSince: Date | null;
   waitingDays: number | null; // only while waiting on a sign-off or in testing
+  // Rejected plans: what was rejected (the test plan or its result report), at which stage, and the
+  // approver's remarks from the REJECTED approval record ("" when none was entered).
+  rejection: { kind: "Test plan" | "Result report"; stage: string | null; reason: string; by: string; at: Date | null } | null;
   planRowMissing: boolean;
 }
 
@@ -213,6 +216,9 @@ const toApproval =
     at: created(r),
   });
 
+const latestFirst = (a: Approval, b: Approval) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0);
+const isRejection = (a: Approval) => /REJECT/.test(a.status);
+
 const approvedAt = (approvals: Approval[], stage: string) =>
   approvals.some((a) => same(stage, a.stage) && a.status === "APPROVED");
 
@@ -237,7 +243,11 @@ function buildSteps(
   for (const a of approvals) if (a.stage && !order.some((s) => same(s, a.stage))) order.push(a.stage);
   if (current && !order.some((s) => same(s, current))) order.push(current);
   return order.map((stage) => {
-    const rec = approvals.filter((a) => same(stage, a.stage) && a.status === "APPROVED").sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))[0];
+    const rejectedHere = outcome === "rejected" && same(stage, current);
+    // a rejected step carries the rejection record, so its remarks are the reason given
+    const rec = approvals
+      .filter((a) => same(stage, a.stage) && (rejectedHere ? isRejection(a) : a.status === "APPROVED"))
+      .sort(latestFirst)[0];
     const base = {
       stage,
       approvers: (config?.[stage] ?? []).map((p) => (p.name ?? "").replace(/\s+/g, " ").trim()).filter(Boolean),
@@ -422,7 +432,7 @@ export function buildDataset(set: TableSet): Dataset {
     if (/reject/i.test(statusText)) {
       phase = "Rejected";
       planCurrent = stageLabel;
-    } else if (report) phase = report.state === "completed" ? "Completed" : "Report Approval";
+    } else if (report) phase = report.state === "completed" ? "Completed" : report.state === "rejected" ? "Rejected" : "Report Approval";
     else if (/result report under approval/i.test(statusText)) phase = "Report Approval";
     else if (/complete|closed|final report/i.test(statusText)) phase = "Completed";
     else if (/approved|testing|in progress|upload/i.test(statusText) && !/under approval/i.test(statusText)) phase = "Testing";
@@ -459,7 +469,12 @@ export function buildDataset(set: TableSet): Dataset {
       noOfSamples: num(row?.[TP.noOfSamples]),
       statusText,
       phase,
-      stage: phase === "Report Approval" ? report?.currentStage ?? stageLabel : phase === "Plan Approval" || phase === "Rejected" ? planCurrent : null,
+      stage:
+        phase === "Report Approval" || (phase === "Rejected" && report?.state === "rejected")
+          ? report?.currentStage ?? stageLabel
+          : phase === "Plan Approval" || phase === "Rejected"
+          ? planCurrent
+          : null,
       planSteps,
       report,
       items: planItems,
@@ -467,6 +482,25 @@ export function buildDataset(set: TableSet): Dataset {
       resultsUploaded: planItems.filter((i) => i.result).length,
       waitingSince,
       waitingDays: waitingSince ? Math.max(0, Math.floor((asOf.getTime() - waitingSince.getTime()) / DAY_MS)) : null,
+      rejection:
+        phase !== "Rejected"
+          ? null
+          : report?.state === "rejected"
+          ? (() => {
+              // the report's rejected step already carries its rejection record
+              const step = report.steps.find((s) => s.state === "rejected");
+              return {
+                kind: "Result report" as const,
+                stage: report.currentStage ?? step?.stage ?? null,
+                reason: step?.remarks ?? "",
+                by: step?.approvedBy ?? "",
+                at: step?.at ?? null,
+              };
+            })()
+          : (() => {
+              const rec = approvals.filter(isRejection).sort(latestFirst)[0];
+              return { kind: "Test plan" as const, stage: planCurrent ?? rec?.stage ?? null, reason: rec?.remarks ?? "", by: rec?.email ?? "", at: rec?.at ?? null };
+            })(),
       planRowMissing: !row,
     });
   }
@@ -755,7 +789,9 @@ export function stageLoad(plans: TestPlan[]): StageLoad[] {
     .sort((a, b) => (a.kind === b.kind ? b.count - a.count : a.kind === "Plan" ? -1 : 1));
 }
 
-// Weekly intake: plans submitted and result reports requested.
+// Weekly trend: plans submitted, result reports requested, plans completed and plans rejected.
+// Completed counts on the report's last sign-off; rejected on the rejection record, or on the
+// submission date when the export holds no rejection record.
 export function weeklyFlow(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
   const end = range?.to ?? asOf.getTime();
   const first =
@@ -770,6 +806,8 @@ export function weeklyFlow(plans: TestPlan[], asOf: Date, range?: { from: number
       week: fmtDate(new Date(from + DAY_MS)),
       "Plans submitted": plans.filter((p) => inWeek(p.uploadedAt)).length,
       "Reports requested": plans.filter((p) => inWeek(p.report?.requestedAt)).length,
+      Completed: plans.filter((p) => p.phase === "Completed" && inWeek(p.report?.waitingSince)).length,
+      Rejected: plans.filter((p) => p.phase === "Rejected" && inWeek(p.rejection?.at ?? p.submittedAt)).length,
     };
   });
 }
