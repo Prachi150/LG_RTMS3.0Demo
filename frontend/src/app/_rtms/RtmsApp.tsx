@@ -256,8 +256,6 @@ export default function RtmsApp() {
               {tab === "status" ? (
                 <TestStatusTab
                   plans={plans}
-                  asOf={asOf}
-                  range={filters.range}
                   listedCategories={listedCategories}
                   onSelectKpi={onSelectKpi}
                   onOpenCategory={setOpenCategory}

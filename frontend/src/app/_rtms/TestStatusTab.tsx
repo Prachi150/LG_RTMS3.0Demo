@@ -6,24 +6,18 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  AreaChart,
-  Area,
-  Legend,
 } from "recharts";
-import { useState } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
-import { TestPlan, PHASES, plansByCategory, phaseDistribution, WAIT_TARGET_DAYS, cumulativeByPhase, DateRange, resolveRange } from "./data";
+import { ChevronRight } from "lucide-react";
+import { TestPlan, PHASES, plansByCategory, phaseDistribution, WAIT_TARGET_DAYS } from "./data";
 import { KpiId, PHASE_KPI } from "./KpiCards";
 import StatusPanel from "./StatusPanel";
 import Pie3D from "./Pie3D";
-import { AXIS_TICK, Bar3D, Card, COLORS, PHASE_COLOR, shade, Pager, Tip, TOOLTIP_STYLE, Truncate, usePaged } from "./ui";
+import { AXIS_TICK, Bar3D, Card, COLORS, PHASE_COLOR, Pager, Tip, TOOLTIP_STYLE, Truncate, usePaged } from "./ui";
 
-type CategoryView = "category" | "cumulative";
+const OVERALL = "\u0000overall"; // the overall bar's key; cannot collide with a category name
 
 export default function TestStatusTab({
   plans,
-  asOf,
-  range,
   listedCategories = [],
   onOpenCategory,
   onSelectKpi,
@@ -32,8 +26,6 @@ export default function TestStatusTab({
   selectNonce = 0,
 }: {
   plans: TestPlan[];
-  asOf: Date;
-  range: DateRange;
   listedCategories?: string[]; // shown even with no plans in view
   onOpenCategory: (c: string) => void;
   onSelectKpi: (id: KpiId) => void;
@@ -43,102 +35,53 @@ export default function TestStatusTab({
 }) {
   const byCat = plansByCategory(plans, listedCategories);
   const dist = phaseDistribution(plans).filter((d) => d.value > 0);
-  // opens on the cumulative overview; clicking it drills down to the category-wise split
-  const [view, setView] = useState<CategoryView>("cumulative");
-  const cumulative = view === "cumulative" ? cumulativeByPhase(plans, asOf, resolveRange(range, asOf)) : [];
+  // the overall bar sits first, beside the category-wise ones
+  const overall = { ...plansByCategory(plans.map((p) => ({ ...p, category: OVERALL })))[0], short: "Overall" };
+  const bars = plans.length ? [overall, ...byCat] : byCat;
   const cats = usePaged([...byCat].sort((a, b) => b.total - a.total), 6);
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Card
-          title={view === "cumulative" ? "Plans · Cumulative" : "Plans by Category"}
-          subtitle={view === "cumulative" ? "Click the chart to see it category-wise" : undefined}
-          info={
-            view === "category"
-              ? "Plans per category, split by phase. Click a category bar to open it"
-              : "Running total of plans submitted, week by week, split by their status today"
-          }
-          right={
-            view === "category" && (
-              <Tip
-                as="button"
-                tip="Back to the cumulative overview"
-                onClick={() => setView("cumulative")}
-                className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Cumulative
-              </Tip>
-            )
-          }
-        >
-          {view === "cumulative" ? (
-            <ResponsiveContainer width="100%" height={260}>
-              <AreaChart
-                data={cumulative}
-                margin={{ top: 14, right: 14, left: -14, bottom: 0 }}
-                onClick={() => setView("category")}
-                style={{ cursor: "pointer" }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
-                <XAxis dataKey="week" tick={AXIS_TICK} tickMargin={8} minTickGap={16} />
-                <YAxis tick={AXIS_TICK} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  labelFormatter={(l, p) => `Up to the week of ${l} · ${p?.[0]?.payload?.total ?? 0} plans`}
+        <Card title="Plans by Category" info="Overall and per category, split by phase. Click a category bar to open it">
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={bars} margin={{ top: 14, right: 14, left: -14, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+              {/* tilted + truncated so long category names don't overlap; the tooltip shows the full name */}
+              <XAxis
+                dataKey="short"
+                tick={AXIS_TICK}
+                interval={0}
+                angle={-35}
+                textAnchor="end"
+                height={60}
+                tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)}
+              />
+              <YAxis tick={AXIS_TICK} allowDecimals={false} />
+              <Tooltip
+                contentStyle={TOOLTIP_STYLE}
+                cursor={{ fill: "#f1f5f9" }}
+                labelFormatter={(_, p) => {
+                  const c = p?.[0]?.payload?.category ?? "";
+                  return c === OVERALL ? "All categories" : c;
+                }}
+              />
+              {PHASES.map((ph) => (
+                <Bar
+                  key={ph}
+                  dataKey={ph}
+                  stackId="a"
+                  fill={PHASE_COLOR[ph]}
+                  shape={<Bar3D />}
+                  cursor="pointer"
+                  onClick={(d: { payload?: { category?: string } }) => {
+                    const c = d.payload?.category;
+                    if (c && c !== OVERALL) onOpenCategory(c);
+                  }}
                 />
-                <Legend iconType="circle" iconSize={9} wrapperStyle={{ fontSize: 12, color: COLORS.muted }} />
-                {PHASES.map((ph) => (
-                  <Area
-                    key={ph}
-                    type="monotone"
-                    dataKey={ph}
-                    stackId="c"
-                    stroke={shade(PHASE_COLOR[ph], -0.2)}
-                    fill={PHASE_COLOR[ph]}
-                    fillOpacity={0.85}
-                  />
-                ))}
-              </AreaChart>
-            </ResponsiveContainer>
-          ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={byCat} margin={{ top: 14, right: 14, left: -14, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
-                {/* tilted + truncated so long category names don't overlap; the tooltip shows the full name */}
-                <XAxis
-                  dataKey="short"
-                  tick={AXIS_TICK}
-                  interval={0}
-                  angle={-35}
-                  textAnchor="end"
-                  height={60}
-                  tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)}
-                />
-                <YAxis tick={AXIS_TICK} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  cursor={{ fill: "#f1f5f9" }}
-                  labelFormatter={(_, p) => p?.[0]?.payload?.category ?? ""}
-                />
-                {PHASES.map((ph) => (
-                  <Bar
-                    key={ph}
-                    dataKey={ph}
-                    stackId="a"
-                    fill={PHASE_COLOR[ph]}
-                    shape={<Bar3D />}
-                    cursor="pointer"
-                    onClick={(d: { payload?: { category?: string } }) => {
-                      const c = d.payload?.category;
-                      if (c) onOpenCategory(c);
-                    }}
-                  />
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
-          )}
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
         </Card>
 
         <Card title="Lifecycle Distribution" info="Plans in each lifecycle phase. Click a slice to see those plans">

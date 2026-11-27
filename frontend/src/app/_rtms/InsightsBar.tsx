@@ -12,7 +12,7 @@ export default function InsightsBar({
   asOf: Date;
   onFocus: (f: RiskFocus) => void;
 }) {
-  const chips: { tone: "risk" | "neutral"; text: string; focus: RiskFocus }[] = [];
+  const chips: { tone: "risk" | "neutral"; text: string; focus: RiskFocus; tip?: string }[] = [];
 
   // 1 — longest open sign-off: name the single oldest item, not a count
   const oldest = waitingQueue(plans)[0];
@@ -34,14 +34,21 @@ export default function InsightsBar({
     });
   }
 
-  // 3 — rejections if any, otherwise intake
+  // 3 — rejections if any (with the approver's reason for the latest one), otherwise intake
   const rejected = plans.filter((p) => p.phase === "Rejected");
   if (rejected.length) {
     const stages = Array.from(new Set(rejected.map((p) => p.stage).filter(Boolean)));
+    const when = (p: TestPlan) => (p.rejection?.at ?? p.submittedAt)?.getTime() ?? 0;
+    const latest = [...rejected].filter((p) => p.rejection?.reason).sort((a, b) => when(b) - when(a))[0];
+    const reason = latest?.rejection?.reason ?? "";
+    const head = `${rejected.length} plan${rejected.length === 1 ? "" : "s"} rejected${stages.length === 1 ? ` at ${stages[0]}` : ""}`;
     chips.push({
       tone: "neutral",
-      text: `${rejected.length} plan${rejected.length === 1 ? "" : "s"} rejected${stages.length === 1 ? ` at ${stages[0]}` : ""} — needs resubmission`,
+      text: latest
+        ? `${head} — ${rejected.length === 1 ? "reason" : `latest, ${shortId(latest.id)}`}: “${reason.length > 48 ? `${reason.slice(0, 47)}…` : reason}”`
+        : `${head} — needs resubmission`,
       focus: "rejected",
+      tip: latest ? `${shortId(latest.id)} rejected at ${latest.rejection?.stage ?? "sign-off"}: “${reason}”` : "No rejection reason recorded in IOsense",
     });
   } else {
     const week = computeKpis(plans, asOf).submittedThisWeek;
@@ -61,7 +68,7 @@ export default function InsightsBar({
         <Tip
           as="button"
           key={i}
-          tip="Open in Approvals & Ageing"
+          tip={c.tip ?? "Open in Approvals & Ageing"}
           onClick={() => onFocus(c.focus)}
           className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-900"
         >
