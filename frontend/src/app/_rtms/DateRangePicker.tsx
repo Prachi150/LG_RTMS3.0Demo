@@ -175,7 +175,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
           setOpen(true);
         }}
         aria-expanded={open}
-        className={`flex h-9 items-center gap-2 rounded-lg border bg-white pl-3 pr-2 text-[13px] transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+        className={`flex h-9 items-center gap-2 rounded-lg border bg-white pl-3 pr-2 text-[0.875rem] transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
           value.preset !== "all" ? "border-slate-400" : "border-slate-200"
         }`}
       >
@@ -194,7 +194,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
                   <button
                     type="button"
                     onClick={() => (p.id === "custom" ? setPreset("custom") : load({ preset: p.id }))}
-                    className={`w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-[13px] transition ${
+                    className={`w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-[0.875rem] transition ${
                       preset === p.id ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-700 hover:bg-slate-50"
                     }`}
                   >
@@ -262,7 +262,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
                   <button
                     type="button"
                     onClick={() => setMonthGrid(!monthGrid)}
-                    className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[13px] font-semibold uppercase tracking-wide text-slate-800 hover:bg-slate-100"
+                    className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[0.875rem] font-semibold uppercase tracking-wide text-slate-800 hover:bg-slate-100"
                   >
                     {monthGrid ? view.y : `${MONTHS[view.m]} ${view.y}`}
                     <ChevronDown className={`h-4 w-4 transition ${monthGrid ? "rotate-180" : ""}`} />
@@ -297,7 +297,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
                           setView((v) => ({ ...v, m: i }));
                           setMonthGrid(false);
                         }}
-                        className={`rounded-lg py-2.5 text-[13px] font-medium transition ${
+                        className={`rounded-lg py-2.5 text-[0.875rem] font-medium transition ${
                           i === view.m ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
                         }`}
                       >
@@ -329,7 +329,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
                             type="button"
                             onClick={() => clickDay(d)}
                             onMouseEnter={() => setHover(d)}
-                            className={`relative grid h-8 w-8 place-items-center rounded-full text-[13px] tabular-nums transition ${
+                            className={`relative grid h-8 w-8 place-items-center rounded-full text-[0.875rem] tabular-nums transition ${
                               isA || isB
                                 ? "bg-slate-900 font-semibold text-white"
                                 : sameDay(d, today)
@@ -355,7 +355,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="h-9 rounded-lg border border-slate-200 px-4 text-[13px] font-semibold text-slate-700 hover:bg-slate-50"
+              className="h-9 rounded-lg border border-slate-200 px-4 text-[0.875rem] font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
@@ -363,7 +363,7 @@ export default function DateRangePicker({ value, onChange, asOf }: { value: Date
               type="button"
               onClick={apply}
               disabled={!canApply}
-              className="h-9 rounded-lg bg-slate-900 px-5 text-[13px] font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-9 rounded-lg bg-slate-900 px-5 text-[0.875rem] font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Apply
             </button>

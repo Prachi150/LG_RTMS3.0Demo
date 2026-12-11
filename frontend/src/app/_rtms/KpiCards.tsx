@@ -11,14 +11,8 @@ import {
 import { Kpis, WAIT_TARGET_DAYS } from "./data";
 import { Tip } from "./ui";
 
-// Lifecycle phase → the KPI card that counts it (charts use this to open the card's list).
-export const PHASE_KPI: Record<string, KpiId> = {
-  "Plan Approval": "planApproval",
-  Testing: "testing",
-  "Report Approval": "reportApproval",
-  Completed: "completed",
-  Rejected: "rejected",
-};
+// KPIs whose plans are listed in the status panel; the panel only appears for these.
+export const PANEL_KPIS: KpiId[] = ["planApproval", "testing", "reportApproval", "completed"];
 
 export type KpiId =
   | "planApproval"
@@ -135,7 +129,7 @@ export default function KpiCards({
               <span className="text-2xl font-bold leading-none tabular-nums text-slate-900">{c.value}</span>
               {c.unit && <span className="text-sm font-semibold text-slate-500">{c.unit}</span>}
             </div>
-            <div className="mt-1.5 truncate text-[13px] font-semibold text-slate-700">{c.label}</div>
+            <div className="mt-1.5 truncate text-[0.875rem] font-semibold text-slate-700">{c.label}</div>
           </div>
         </Tip>
       ))}

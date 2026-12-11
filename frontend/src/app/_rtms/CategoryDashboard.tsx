@@ -10,15 +10,15 @@ import {
   DEFAULT_FILTERS,
   Filters,
   knownStageSet,
-  phaseDistribution,
+  planTypeOptions,
+  PLAN_TYPES,
   fmtDate,
   isOverdue,
   progressOf,
   stageOptions,
 } from "./data";
-import { Card, EmptyRow, PHASE_COLOR, Pager, ProgressBar, StatusBadge, TD, TH, Tip, TR, Truncate, WaitPill, shortId, testsTip, usePaged } from "./ui";
-import KpiCards, { KpiId, PHASE_KPI } from "./KpiCards";
-import Pie3D from "./Pie3D";
+import { Card, EmptyRow, Pager, ProgressBar, StatusBadge, TD, TH, Tip, TR, Truncate, WaitPill, shortId, testsTip, usePaged } from "./ui";
+import KpiCards, { KpiId, PANEL_KPIS } from "./KpiCards";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import InsightsBar from "./InsightsBar";
 import StatusPanel from "./StatusPanel";
@@ -38,6 +38,7 @@ export default function CategoryDashboard({
   knownStages,
   category,
   supplier,
+  planType,
   range: initialRange,
   onBack,
   onOpen,
@@ -47,6 +48,7 @@ export default function CategoryDashboard({
   knownStages: Dataset["knownStages"];
   category: string;
   supplier: Filters["supplier"];
+  planType: Filters["planType"];
   range: DateRange;
   onBack: () => void;
   onOpen: (p: TestPlan) => void;
@@ -58,6 +60,7 @@ export default function CategoryDashboard({
 
   // category is locked; the manager can filter within it (seeded from the overview)
   const [supplierF, setSupplierF] = useState<Filters["supplier"]>(supplier);
+  const [planTypeF, setPlanTypeF] = useState<Filters["planType"]>(planType);
   const [stageF, setStageF] = useState<Filters["stage"]>([]);
   const [range, setRange] = useState<DateRange>(initialRange);
 
@@ -65,16 +68,15 @@ export default function CategoryDashboard({
   const known = useMemo(() => knownStageSet(knownStages), [knownStages]);
   const plans = useMemo(
     () =>
-      applyFilters(inCategory, { category: [category], supplier: supplierF, stage: stageF, range }, asOf, known).sort(
+      applyFilters(inCategory, { category: [category], planType: planTypeF, supplier: supplierF, stage: stageF, range }, asOf, known).sort(
         (a, b) => (b.waitingDays ?? -1) - (a.waitingDays ?? -1)
       ),
-    [inCategory, category, supplierF, stageF, range, asOf, known]
+    [inCategory, category, planTypeF, supplierF, stageF, range, asOf, known]
   );
   const table = usePaged(plans, 10);
 
   const kpis = computeKpis(plans, asOf);
-  const dist = phaseDistribution(plans).filter((d) => d.value > 0);
-  const filtersActive = supplierF.length > 0 || stageF.length > 0 || range.preset !== DEFAULT_FILTERS.range.preset;
+  const filtersActive = planTypeF.length < PLAN_TYPES.length || supplierF.length > 0 || stageF.length > 0 || range.preset !== DEFAULT_FILTERS.range.preset;
 
   const focusRisk = (focus: RiskFocus) => {
     if (!focus) return;
@@ -98,14 +100,14 @@ export default function CategoryDashboard({
       <div className="flex flex-wrap items-center gap-3">
         <button
           onClick={onBack}
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[0.875rem] font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
         >
           <ArrowLeft className="h-4 w-4" />
           All categories
         </button>
         <div>
           <h2 className="text-xl font-bold text-slate-900">{category}</h2>
-          <p className="text-[13px] text-slate-500">{plans.length} test plans</p>
+          <p className="text-[0.875rem] text-slate-500">{plans.length} test plans</p>
         </div>
       </div>
 
@@ -113,6 +115,7 @@ export default function CategoryDashboard({
         <Segmented value={tab} onChange={setTab} items={TAB_ITEMS} />
         <div className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
         <DateRangePicker value={range} onChange={setRange} asOf={asOf} />
+        <FilterSelect noAll label="Plan Type" value={planTypeF} options={planTypeOptions(inCategory)} onChange={setPlanTypeF} />
         <FilterSelect label="Supplier" value={supplierF} options={countOptions(inCategory, (p) => p.supplier)} onChange={setSupplierF} />
         <FilterSelect label="Stage" value={stageF} options={stageOptions(inCategory, knownStages)} onChange={setStageF} />
         {filtersActive && (
@@ -120,11 +123,12 @@ export default function CategoryDashboard({
             as="button"
             tip="Clear filters (back to This Week)"
             onClick={() => {
+              setPlanTypeF([...PLAN_TYPES]);
               setSupplierF([]);
               setStageF([]);
               setRange(DEFAULT_FILTERS.range);
             }}
-            className="ml-auto flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-100"
+            className="ml-auto flex h-9 items-center gap-1.5 rounded-lg px-3 text-[0.875rem] font-semibold text-slate-600 hover:bg-slate-100"
           >
             <RotateCcw className="h-4 w-4" />
             Reset
@@ -139,14 +143,13 @@ export default function CategoryDashboard({
       {tab === "timeline" ? (
         <TimelineRiskTab plans={plans} asOf={asOf} range={range} onOpen={onOpen} focus={riskFocus} focusNonce={focusNonce} />
       ) : (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <Card
-            title={`${category} — all test plans`}
-            info="Click a row for full details"
-            className="xl:col-span-2"
-          >
+        <div className="space-y-5">
+          {activeKpi && PANEL_KPIS.includes(activeKpi) && (
+            <StatusPanel plans={plans} activeKpi={activeKpi} selectNonce={focusNonce} onOpen={onOpen} onClose={() => setActiveKpi(null)} />
+          )}
+          <Card title={`${category} — all test plans`} info="Click a row for full details">
             <div className="-mx-1 overflow-x-auto">
-              <table className="w-full min-w-[760px] table-fixed text-left text-[13px]">
+              <table className="w-full min-w-[760px] table-fixed text-left text-[0.875rem]">
                 <colgroup>
                   <col className="w-[26%]" />
                   <col className="w-[20%]" />
@@ -220,17 +223,6 @@ export default function CategoryDashboard({
             <Pager {...table} noun="plans" />
           </Card>
 
-          <div className="flex flex-col gap-5">
-            <Card title="Lifecycle Distribution" info="Plans in each lifecycle phase. Click a slice to see those plans">
-              <Pie3D
-                height={220}
-                data={dist.map((d) => ({ name: d.name, value: d.value, color: PHASE_COLOR[d.name] }))}
-                onSelect={(name) => onSelectKpi(PHASE_KPI[name])}
-              />
-            </Card>
-
-            <StatusPanel plans={plans} activeKpi={activeKpi} selectNonce={focusNonce} onOpen={onOpen} className="flex-1" />
-          </div>
         </div>
       )}
     </div>

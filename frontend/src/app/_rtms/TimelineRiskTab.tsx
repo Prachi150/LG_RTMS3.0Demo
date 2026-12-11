@@ -70,7 +70,7 @@ export default function TimelineRiskTab({
           className="lg:col-span-2"
         >
           {/* lines float above the grid on a soft shadow for a 3D feel */}
-          <div className="min-h-[320px] flex-1 [&_.recharts-line-curve]:[filter:drop-shadow(0_5px_3px_rgba(15,23,42,0.28))]">
+          <div className="min-h-[20rem] flex-1 [&_.recharts-line-curve]:[filter:drop-shadow(0_5px_3px_rgba(15,23,42,0.28))]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={flow} margin={{ top: 8, right: 16, left: -14, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
@@ -104,11 +104,11 @@ export default function TimelineRiskTab({
                     }`}
                   >
                     <div className="mb-1.5 flex items-baseline justify-between gap-3">
-                      <Tip tip={s.approvers.length ? `Approvers: ${s.approvers.join(", ")}` : "No approvers listed"} className="min-w-0 truncate text-[13px]">
+                      <Tip tip={s.approvers.length ? `Approvers: ${s.approvers.join(", ")}` : "No approvers listed"} className="min-w-0 truncate text-[0.875rem]">
                         <span className="font-semibold text-slate-900">{s.stage}</span>
                         <span className="ml-1.5 text-slate-500">{s.kind === "Plan" ? "Test plan" : "Result report"}</span>
                       </Tip>
-                      <span className="shrink-0 text-[13px] tabular-nums">
+                      <span className="shrink-0 text-[0.875rem] tabular-nums">
                         <span className="font-bold text-slate-900">{s.count}</span>
                         <span className="ml-1.5 text-slate-500">avg {s.avgDays}d</span>
                       </span>
@@ -142,7 +142,7 @@ export default function TimelineRiskTab({
                     as="button"
                     tip="Show every stage again"
                     onClick={() => setStageFocus(null)}
-                    className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1 text-[13px] font-semibold text-white hover:bg-slate-800"
+                    className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1 text-[0.875rem] font-semibold text-white hover:bg-slate-800"
                   >
                     {stageFocus.stage} · {stageFocus.kind === "Plan" ? "Test plan" : "Result report"}
                     <X className="h-3.5 w-3.5" />
@@ -150,7 +150,7 @@ export default function TimelineRiskTab({
                 )}
                 <Tip
                   tip={`Over the ${WAIT_TARGET_DAYS}-day target`}
-                  className="flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[13px] font-semibold text-red-700"
+                  className="flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[0.875rem] font-semibold text-red-700"
                 >
                   <Hourglass className="h-4 w-4" />
                   {overdue} over {WAIT_TARGET_DAYS}d
@@ -159,7 +159,7 @@ export default function TimelineRiskTab({
             }
           >
             <div className="-mx-1 overflow-x-auto">
-              <table className="w-full min-w-[560px] table-fixed text-left text-[13px]">
+              <table className="w-full min-w-[560px] table-fixed text-left text-[0.875rem]">
                 <colgroup>
                   <col className="w-[34%]" />
                   <col className="w-[30%]" />
@@ -213,14 +213,14 @@ export default function TimelineRiskTab({
             info="Rejected test plans and result reports, the stage that rejected them and the approver's reason"
             className="h-full"
             right={
-              <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[13px] font-semibold text-slate-700">
+              <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[0.875rem] font-semibold text-slate-700">
                 <XCircle className="h-4 w-4 text-slate-500" />
                 {rejected.total} rejected
               </span>
             }
           >
             <div className="-mx-1 overflow-x-auto">
-              <table className="w-full min-w-[640px] table-fixed text-left text-[13px]">
+              <table className="w-full min-w-[640px] table-fixed text-left text-[0.875rem]">
                 <colgroup>
                   <col className="w-[22%]" />
                   <col className="w-[18%]" />

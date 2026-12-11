@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Info, Loader2, LogOut } from "lucide-react";
+import { AlertTriangle, Info, Loader2 } from "lucide-react";
 import TopBar, { Tab } from "./TopBar";
 import InsightsBar from "./InsightsBar";
 import KpiCards, { KpiId } from "./KpiCards";
@@ -14,6 +14,7 @@ import {
   buildDataset,
   computeKpis,
   countOptions,
+  planTypeOptions,
   Dataset,
   DEFAULT_FILTERS,
   Filters,
@@ -135,29 +136,7 @@ export default function RtmsApp() {
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold leading-tight text-slate-900">Test Plan &amp; Result Report Tracking</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {IOSENSE.dataSource === "live" && load.status === "ready" && (
-              <button
-                onClick={() => {
-                  clearToken();
-                  setLoad({ status: "signin" });
-                }}
-                className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[13px] font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <LogOut className="h-4 w-4" />
-                Sign out
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-[1600px] space-y-5 px-4 py-5 sm:px-6">
+      <main className="space-y-4 px-4 py-4 sm:px-6">
         {load.status === "loading" && (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-24 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -176,7 +155,7 @@ export default function RtmsApp() {
             </div>
             <button
               onClick={reload}
-              className="h-9 rounded-lg bg-slate-900 px-4 text-[13px] font-semibold text-white hover:bg-slate-800"
+              className="h-9 rounded-lg bg-slate-900 px-4 text-[0.875rem] font-semibold text-white hover:bg-slate-800"
             >
               Try again
             </button>
@@ -227,6 +206,7 @@ export default function RtmsApp() {
               knownStages={data.knownStages}
               category={openCategory}
               supplier={filters.supplier}
+              planType={filters.planType}
               range={filters.range}
               onBack={() => setOpenCategory(null)}
               onOpen={setOpenPlan}
@@ -239,6 +219,7 @@ export default function RtmsApp() {
                 filters={filters}
                 setFilters={updateFilters}
                 categories={categoryOptions}
+                planTypes={planTypeOptions(all.filter((p) => inPickedCategories(p, filters)))}
                 suppliers={countOptions(
                   all.filter((p) => inPickedCategories(p, filters)),
                   (p) => p.supplier
@@ -247,6 +228,14 @@ export default function RtmsApp() {
                 asOf={asOf}
                 source={data.source}
                 onRefresh={data.source === "live" ? reload : undefined}
+                onSignOut={
+                  IOSENSE.dataSource === "live"
+                    ? () => {
+                        clearToken();
+                        setLoad({ status: "signin" });
+                      }
+                    : undefined
+                }
               />
 
               <InsightsBar plans={plans} asOf={asOf} onFocus={focusRisk} />
@@ -257,7 +246,7 @@ export default function RtmsApp() {
                 <TestStatusTab
                   plans={plans}
                   listedCategories={listedCategories}
-                  onSelectKpi={onSelectKpi}
+                  onClosePanel={() => setActiveKpi(null)}
                   onOpenCategory={setOpenCategory}
                   onOpen={setOpenPlan}
                   activeKpi={activeKpi}
@@ -277,7 +266,7 @@ export default function RtmsApp() {
           ))}
 
         {data && !openCategory && (
-          <footer className="pb-6 pt-2 text-center text-[13px] text-slate-500">
+          <footer className="pb-6 pt-2 text-center text-[0.875rem] text-slate-500">
             {plans.length} test plans in view
           </footer>
         )}

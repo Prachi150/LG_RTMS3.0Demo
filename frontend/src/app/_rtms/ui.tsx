@@ -199,7 +199,7 @@ export function Card({
                 {info && <InfoTip tip={info} label={`About ${title}`} />}
               </div>
             )}
-            {subtitle && <p className="mt-0.5 text-[13px] text-slate-500">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 text-[0.875rem] text-slate-500">{subtitle}</p>}
           </div>
           {right}
         </div>
@@ -254,7 +254,7 @@ export function WaitPill({ days, overdue }: { days: number | null; overdue: bool
   return (
     <Tip
       tip={days === null ? "No date to count from" : `Days at current stage${overdue ? ` · over ${WAIT_TARGET_DAYS}-day target` : ""}`}
-      className={`inline-flex min-w-[3rem] justify-center rounded-md px-2 py-0.5 text-[13px] font-bold tabular-nums ${
+      className={`inline-flex min-w-[3rem] justify-center rounded-md px-2 py-0.5 text-[0.875rem] font-bold tabular-nums ${
         overdue ? "bg-red-50 text-red-700" : "border border-slate-200 text-slate-700"
       }`}
     >
@@ -299,7 +299,7 @@ export function Pager({
   const btn =
     "grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
   return (
-    <div className="mt-auto flex items-center justify-between gap-3 pt-4 text-[13px] text-slate-500">
+    <div className="mt-auto flex items-center justify-between gap-3 pt-4 text-[0.875rem] text-slate-500">
       <span className="tabular-nums">
         {from}–{to} of {total} {noun}
       </span>

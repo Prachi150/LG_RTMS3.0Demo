@@ -1,4 +1,4 @@
-import { Lightbulb, ChevronRight } from "lucide-react";
+import { Sparkles, ChevronRight } from "lucide-react";
 import { TestPlan, stageLoad, waitingQueue, computeKpis } from "./data";
 import { RiskFocus } from "./TimelineRiskTab";
 import { InfoTip, shortId, Tip } from "./ui";
@@ -19,7 +19,7 @@ export default function InsightsBar({
   if (oldest && oldest.waitingDays !== null) {
     chips.push({
       tone: "risk",
-      text: `${shortId(oldest.id)} pending ${oldest.waitingDays}d at ${oldest.stage ?? "sign-off"} — longest open sign-off`,
+      text: `Follow up ${shortId(oldest.id)} at ${oldest.stage ?? "sign-off"} — pending ${oldest.waitingDays}d, the longest open sign-off`,
       focus: "waiting",
     });
   }
@@ -29,7 +29,7 @@ export default function InsightsBar({
   if (neck) {
     chips.push({
       tone: "neutral",
-      text: `${neck.stage} holds ${neck.count} ${neck.kind === "Plan" ? "test plan" : "result report"}${neck.count === 1 ? "" : "s"} — top bottleneck`,
+      text: `Clear the ${neck.stage} queue — ${neck.count} ${neck.kind === "Plan" ? "test plan" : "result report"}${neck.count === 1 ? "" : "s"} waiting, the top bottleneck`,
       focus: "stages",
     });
   }
@@ -41,28 +41,28 @@ export default function InsightsBar({
     const when = (p: TestPlan) => (p.rejection?.at ?? p.submittedAt)?.getTime() ?? 0;
     const latest = [...rejected].filter((p) => p.rejection?.reason).sort((a, b) => when(b) - when(a))[0];
     const reason = latest?.rejection?.reason ?? "";
-    const head = `${rejected.length} plan${rejected.length === 1 ? "" : "s"} rejected${stages.length === 1 ? ` at ${stages[0]}` : ""}`;
+    const head = `Get ${rejected.length} rejected plan${rejected.length === 1 ? "" : "s"}${stages.length === 1 ? ` (at ${stages[0]})` : ""} resubmitted`;
     chips.push({
       tone: "neutral",
       text: latest
         ? `${head} — ${rejected.length === 1 ? "reason" : `latest, ${shortId(latest.id)}`}: “${reason.length > 48 ? `${reason.slice(0, 47)}…` : reason}”`
-        : `${head} — needs resubmission`,
+        : head,
       focus: "rejected",
       tip: latest ? `${shortId(latest.id)} rejected at ${latest.rejection?.stage ?? "sign-off"}: “${reason}”` : "No rejection reason recorded in IOsense",
     });
   } else {
     const week = computeKpis(plans, asOf).submittedThisWeek;
-    if (week) chips.push({ tone: "neutral", text: `${week} plans submitted in the last 7 days`, focus: "stages" });
+    if (week) chips.push({ tone: "neutral", text: `Plan lab capacity for ${week} new plan${week === 1 ? "" : "s"} submitted in the last 7 days`, focus: "stages" });
   }
 
   const dot: Record<string, string> = { risk: "bg-red-500", neutral: "bg-slate-400" };
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 flex items-center gap-1.5 text-[13px] font-semibold text-slate-500">
-        <Lightbulb className="h-4 w-4" />
-        Insights
-        <InfoTip label="About Insights" tip="Based on the plans in view" />
+      <span className="mr-1 flex items-center gap-1.5 text-[0.875rem] font-semibold text-slate-500">
+        <Sparkles className="h-4 w-4" />
+        AI Recommendations
+        <InfoTip label="About AI Recommendations" tip="Next steps suggested from the plans in view" />
       </span>
       {chips.map((c, i) => (
         <Tip
@@ -70,7 +70,7 @@ export default function InsightsBar({
           key={i}
           tip={c.tip ?? "Open in Approvals & Ageing"}
           onClick={() => onFocus(c.focus)}
-          className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-900"
+          className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[0.875rem] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-900"
         >
           <span className={`h-2 w-2 shrink-0 rounded-full ${dot[c.tone]}`} />
           {c.text}
@@ -78,9 +78,9 @@ export default function InsightsBar({
         </Tip>
       ))}
       {chips.length === 0 && (
-        <span className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-slate-700">
+        <span className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[0.875rem] font-medium text-slate-700">
           <span className={`h-2 w-2 rounded-full ${plans.length ? "bg-emerald-500" : "bg-slate-400"}`} />
-          {plans.length ? "No open sign-offs — pipeline is clear" : "No test plans in view"}
+          {plans.length ? "Nothing to chase — no open sign-offs" : "No test plans in view"}
         </span>
       )}
     </div>

@@ -10,13 +10,23 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* text one step larger than Tailwind's defaults (xs 0.75, sm 0.875) without growing the spacing */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+}
+
+/* The dashboard is laid out in rem, so the root size scales the whole page. It follows the window:
+   14.7px on a 1920x840 browser area (1080p at 100%), smaller on laptops and scaled displays, so the
+   overview fits one screen at any size instead of looking zoomed in. 0.766vw = 14.7/1920, 1.75vh = 14.7/840. */
+html {
+  font-size: clamp(11px, min(0.766vw, 1.75vh), 16px);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
-  font-size: 14px;
+  font-size: 1rem;
 }
 
 ::selection {

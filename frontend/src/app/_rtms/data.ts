@@ -16,6 +16,11 @@ export const DAY_MS = 86400000;
 // Placeholder until the lab sets a sign-off target.
 export const WAIT_TARGET_DAYS = 7;
 
+// Sign-offs still pending from before this date are old records nobody will action, so they are left
+// out of every figure, filter and list: a test plan in plan sign-off submitted earlier, or a result
+// report in report sign-off requested earlier (undated ones too). Plans that moved on stay.
+export const IGNORE_APPROVALS_BEFORE = new Date(2026, 11, 1); // 1 Dec 2026, local time
+
 export const PHASES = ["Plan Approval", "Testing", "Report Approval", "Completed", "Rejected"] as const;
 export type Phase = (typeof PHASES)[number];
 
@@ -77,6 +82,7 @@ export interface TestPlan {
   id: string;
   name: string;
   category: string;
+  planType: PlanType | null; // MP or FPA test plan; null when neither the data nor the ID says
   partName: string;
   partNumber: string;
   supplier: string;
@@ -113,6 +119,7 @@ export interface Dataset {
   knownStages: { plan: string[]; report: string[] };
   // Open items whose sign-off history is absent from the data, so their stage may be stale.
   missingHistory: { plans: number; reports: number };
+  ignoredApprovals: number; // pending sign-offs dropped by IGNORE_APPROVALS_BEFORE
   runs: TestRun[]; // every test run from Non_Chamber_Tests and the chambers, newest first
   warnings: string[]; // devices whose data could not be loaded
   orphanReports: string[]; // live only: plan ids of result reports with no Test_Plan row (not counted)
@@ -183,6 +190,21 @@ const SHORT: Record<string, string> = {
 export const PRODUCT_CATEGORIES = [...Object.values(CATEGORY_CODES), "Ceiling Fan"];
 
 const categoryCode = (planId: string) => planId.match(/^LG_(?:REL|MP)_([A-Z0-9]+)_\d+$/)?.[1];
+
+// Test plan types. IOsense has a Plan Type column (Test_Plan D25) but it is empty or "N/A" in the data so far,
+// so the plan ID decides when it is blank: LG_MP_… are MP plans, LG_REL_… are FPA plans (all named "FPA Test Plan").
+export const PLAN_TYPES = ["MP", "FPA"] as const;
+export type PlanType = (typeof PLAN_TYPES)[number];
+
+export function planTypeOf(planId: string, typeField: string, name: string): PlanType | null {
+  const fromText = (t: string): PlanType | null =>
+    /\bMP\b|mass\s*prod/i.test(t) ? "MP" : /\bFPA\b|first\s*part/i.test(t) ? "FPA" : null;
+  return (
+    fromText(typeField) ??
+    (/^LG_MP_/.test(planId) ? "MP" : /^LG_REL_/.test(planId) ? "FPA" : null) ??
+    fromText(name)
+  );
+}
 
 export function categoryOf(planId: string): string {
   const code = categoryCode(planId);
@@ -452,10 +474,12 @@ export function buildDataset(set: TableSet): Dataset {
     else if (phase === "Report Approval") waitingSince = report?.waitingSince ?? null;
 
     const planItems = items.get(id) ?? [];
+    const name = str(row?.[TP.name]) || str(rrow?.[RP.planName]) || id;
     plans.push({
       id,
-      name: str(row?.[TP.name]) || str(rrow?.[RP.planName]) || id,
+      name,
       category: categoryOf(id),
+      planType: planTypeOf(id, str(row?.[TP.planType]), name),
       partName: str(row?.[TP.partName]) || str(rrow?.[RP.partName]),
       partNumber: str(row?.[TP.partNumber]) || str(rrow?.[RP.partNumber]),
       supplier: str(row?.[TP.supplier]) || str(rrow?.[RP.supplier]),
@@ -507,6 +531,15 @@ export function buildDataset(set: TableSet): Dataset {
 
   plans.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0));
 
+  const pendingSince = (p: TestPlan) =>
+    p.phase === "Plan Approval" ? p.submittedAt : p.phase === "Report Approval" ? p.report?.requestedAt ?? p.submittedAt : undefined;
+  const stale = (p: TestPlan) => {
+    const since = pendingSince(p);
+    return since !== undefined && (!since || since < IGNORE_APPROVALS_BEFORE);
+  };
+  const ignoredApprovals = plans.filter(stale).length;
+  for (let i = plans.length - 1; i >= 0; i--) if (stale(plans[i])) plans.splice(i, 1);
+
   // One spelling per stage: "QA LAB", "QA Lab" and "qa  lab" all become the most common form.
   const configKeys = (rows: TableRow[], key: string) => rows.flatMap((r) => Object.keys(obj(r.data[key]) ?? {}));
   const planKnown = [...configKeys(tables[DEVICES.testPlan.devID], TP.stagesJson), ...[...planApprovals.values()].flat().map((a) => a.stage)];
@@ -534,7 +567,7 @@ export function buildDataset(set: TableSet): Dataset {
     reports: plans.filter((p) => p.phase === "Report Approval" && p.report && !reportApprovals.has(p.report.id)).length,
   };
   const allRuns = [...runs.values()].flat().filter((r) => !isHiddenPlan(r.planId)).sort((a, b) => (b.start?.getTime() ?? 0) - (a.start?.getTime() ?? 0));
-  return { asOf, source: set.source, plans, knownStages, missingHistory, runs: allRuns, warnings: set.warnings, orphanReports };
+  return { asOf, source: set.source, plans, knownStages, missingHistory, ignoredApprovals, runs: allRuns, warnings: set.warnings, orphanReports };
 }
 
 const stageKey = (s: string) => s.replace(/_/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -640,18 +673,20 @@ export const UNRECOGNISED_STAGE = "__unrecognised__";
 export interface Filters {
   // Each filter keeps every value picked; an empty list means "All".
   category: string[];
+  planType: string[]; // PlanType values; both are picked by default
   supplier: string[];
   stage: string[]; // may include UNRECOGNISED_STAGE
   range: DateRange;
 }
 
 // The dashboard opens on this week (Sunday to the data date); Reset returns here.
-export const DEFAULT_FILTERS: Filters = { category: [], supplier: [], stage: [], range: { preset: "thisWeek" } };
+export const DEFAULT_FILTERS: Filters = { category: [], planType: [...PLAN_TYPES], supplier: [], stage: [], range: { preset: "thisWeek" } };
 
 export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date, known?: Set<string>): TestPlan[] {
   const { from, to } = resolveRange(f.range, asOf);
   return plans.filter((p) => {
     if (f.category.length && !f.category.includes(p.category)) return false;
+    if (f.planType.length < PLAN_TYPES.length && !(p.planType && f.planType.includes(p.planType))) return false;
     if (f.supplier.length && !f.supplier.includes(p.supplier)) return false;
     const stageMatch = (s: string) => (s === UNRECOGNISED_STAGE ? !!p.stage && !!known && !known.has(p.stage) : p.stage === s);
     if (f.stage.length && !f.stage.some(stageMatch)) return false;
@@ -690,6 +725,10 @@ export function stageOptions(plans: TestPlan[], knownStages: Dataset["knownStage
   if (unrecognised) out.push({ value: UNRECOGNISED_STAGE, label: "Unrecognised stage label", count: unrecognised, group: "Data quality" });
   return out;
 }
+
+// Plan type choices: both types are always offered, with how many plans each holds.
+export const planTypeOptions = (plans: TestPlan[]) =>
+  PLAN_TYPES.map((t) => ({ value: t, label: t, count: plans.filter((p) => p.planType === t).length }));
 
 export const knownStageSet = (k: Dataset["knownStages"]) => new Set([...k.plan, ...k.report]);
 
@@ -745,17 +784,13 @@ export function plansByCategory(plans: TestPlan[], alsoShow: string[] = []) {
       category,
       short: SHORT[category] ?? category,
       total: inCat.length,
-      mp: inCat.filter((p) => p.id.startsWith("LG_MP_")).length, // MP plans; IOsense may list them apart from REL
+      mp: inCat.filter((p) => p.planType === "MP").length,
       waiting: inCat.filter(isWaiting).length,
       overdue: inCat.filter(isOverdue).length,
     };
     PHASES.forEach((ph) => (row[ph] = inCat.filter((p) => p.phase === ph).length));
     return row as { category: string; short: string; total: number; mp: number; waiting: number; overdue: number } & Record<Phase, number>;
   });
-}
-
-export function phaseDistribution(plans: TestPlan[]) {
-  return PHASES.map((p) => ({ name: p, value: plans.filter((t) => t.phase === p).length }));
 }
 
 export function waitingQueue(plans: TestPlan[]) {
