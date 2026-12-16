@@ -25,9 +25,9 @@ export type KpiId =
   | "avgWait";
 
 export const KPI_LABEL: Record<KpiId, string> = {
-  planApproval: "Plans Pending Approval",
+  planApproval: "Plans Under Approval",
   testing: "In Testing",
-  reportApproval: "Reports Pending Approval",
+  reportApproval: "Reports Under Approval",
   completed: "Completed",
   rejected: "Rejected Plans",
   overdue: `Pending > ${WAIT_TARGET_DAYS} Days`,
@@ -123,25 +123,28 @@ export default function KpiCards({
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+    // two rows of 4 on a desktop
+    <div className="kpi-grid grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {cards.map((c) => (
         <Tip
           as="button"
           key={c.id}
           tip={c.tip}
           onClick={() => onSelect(c.id)}
-          className={`group flex items-center gap-3 rounded-xl border bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04),0_1px_3px_rgba(15,23,42,0.06)] transition hover:border-blue-200 hover:shadow-[0_4px_14px_rgba(15,23,42,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+          className={`group flex items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04),0_1px_3px_rgba(15,23,42,0.06)] transition hover:border-blue-200 hover:shadow-[0_4px_14px_rgba(15,23,42,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
             active === c.id ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-200/80"
           }`}
         >
-          <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-sm ${c.tint}`}>{c.icon}</div>
+          <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm ${c.tint}`}>{c.icon}</div>
           <div className="min-w-0">
             <div className="flex items-baseline gap-1">
               <span className="text-2xl font-bold leading-none tabular-nums text-slate-900">{c.value}</span>
               {c.unit && <span className="text-sm font-semibold text-slate-500">{c.unit}</span>}
             </div>
             {/* long labels wrap to a second line rather than being cut off in the 8-across row */}
-            <div className="mt-1 line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-600">{c.label}</div>
+            <div data-fit-text className="mt-1 line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-600">
+              {c.label}
+            </div>
           </div>
         </Tip>
       ))}

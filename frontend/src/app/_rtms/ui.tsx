@@ -19,9 +19,9 @@ export const COLORS = {
 };
 
 export const PHASE_COLOR: Record<string, string> = {
-  "Plan Approval": COLORS.amber,
+  "Plan Under Approval": COLORS.amber,
   Testing: COLORS.blue,
-  "Report Approval": COLORS.violet,
+  "Report Under Approval": COLORS.violet,
   Completed: COLORS.green,
   Rejected: COLORS.graphite,
 };
@@ -214,18 +214,18 @@ export function Card({
 }
 
 export const PHASE_INFO: Record<string, string> = {
-  "Plan Approval": "Plan waiting for sign-off",
+  "Plan Under Approval": "Plan waiting for sign-off",
   Testing: "Plan approved, tests running",
-  "Report Approval": "Report waiting for sign-off",
+  "Report Under Approval": "Report waiting for sign-off",
   Completed: "Report signed off",
   Rejected: "Test plan or result report rejected, needs resubmission",
 };
 
 export function StatusBadge({ phase }: { phase: string }) {
   const map: Record<string, string> = {
-    "Plan Approval": "bg-amber-50 text-amber-800 border-amber-200",
+    "Plan Under Approval": "bg-amber-50 text-amber-800 border-amber-200",
     Testing: "bg-blue-50 text-blue-700 border-blue-200",
-    "Report Approval": "bg-violet-50 text-violet-700 border-violet-200",
+    "Report Under Approval": "bg-violet-50 text-violet-700 border-violet-200",
     Completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
     Rejected: "bg-slate-100 text-slate-600 border-slate-300",
   };
@@ -289,6 +289,7 @@ export function Pager({
   size,
   setPage,
   noun = "items",
+  keepSpace = false,
 }: {
   page: number;
   pages: number;
@@ -296,8 +297,14 @@ export function Pager({
   size: number;
   setPage: (n: number) => void;
   noun?: string;
+  keepSpace?: boolean; // hold the pager's height even with nothing listed (fixed-height pages)
 }) {
-  if (total === 0) return null;
+  if (total === 0)
+    return keepSpace ? (
+      <div aria-hidden className="invisible mt-auto flex items-center pt-4 text-[0.875rem]">
+        <span>0 of 0</span>
+      </div>
+    ) : null;
   const from = page * size + 1;
   const to = Math.min(total, from + size - 1);
   const btn =

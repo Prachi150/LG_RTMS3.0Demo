@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, X, FileText, ExternalLink, Circle } from "lucide-react";
+import { ArrowLeft, Check, X, FileText, ExternalLink, Circle } from "lucide-react";
 import { Step, TestItem, TestPlan, fmtDate, fmtDateTime, fmtDuration, fmtHours, progressOf, isOverdue, STALE_AFTER_HOURS } from "./data";
 import { Pager, ProgressBar, StatusBadge, Tip, WaitPill, testsTip, usePaged } from "./ui";
 
@@ -198,6 +198,8 @@ function PlanDialog({ plan, onClose }: { plan: TestPlan; onClose: () => void }) 
   const [list, setList] = useState<"items" | "runs">("items");
   const items = usePaged(plan.items, LIST_PAGE);
   const runs = usePaged(plan.runs, LIST_PAGE);
+  // opened from a list window: that window hides while this one shows, and Back returns to it
+  const [fromList] = useState(() => typeof document !== "undefined" && !!document.querySelector("[data-rtms-modal]"));
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -236,15 +238,25 @@ function PlanDialog({ plan, onClose }: { plan: TestPlan; onClose: () => void }) 
       aria-labelledby="plan-title"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="flex max-h-full w-full max-w-[84rem] flex-col overflow-hidden rounded-2xl bg-[#eef1f5] shadow-[0_24px_64px_rgba(15,23,42,0.35)]">
-        <header className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
-          <div className="min-w-0">
+      <div className="flex h-[min(100%,52rem)] w-full max-w-[84rem] flex-col overflow-hidden rounded-2xl bg-[#eef1f5] shadow-[0_24px_64px_rgba(15,23,42,0.35)]">
+        <header className="flex items-start gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
+          {fromList && (
+            <button
+              onClick={onClose}
+              aria-label="Back to the list"
+              className="-ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[0.875rem] font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="plan-title" className="text-lg font-bold text-slate-900">
                 {plan.id}
               </h2>
               <StatusBadge phase={plan.phase} />
-              {plan.waitingDays !== null && (plan.phase === "Plan Approval" || plan.phase === "Report Approval") && (
+              {plan.waitingDays !== null && (plan.phase === "Plan Under Approval" || plan.phase === "Report Under Approval") && (
                 <span className="flex items-center gap-1.5 text-[0.875rem] text-slate-500">
                   <WaitPill days={plan.waitingDays} overdue={isOverdue(plan)} /> pending at {plan.stage}
                 </span>

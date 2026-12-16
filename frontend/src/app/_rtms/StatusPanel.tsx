@@ -39,9 +39,9 @@ export default function StatusPanel({
   const queue = waitingQueue(plans);
   const panelQueue =
     queueFilter === "plans"
-      ? queue.filter((p) => p.phase === "Plan Approval")
+      ? queue.filter((p) => p.phase === "Plan Under Approval")
       : queueFilter === "reports"
-      ? queue.filter((p) => p.phase === "Report Approval")
+      ? queue.filter((p) => p.phase === "Report Under Approval")
       : queue;
   const testingList = plans
     .filter((p) => p.phase === "Testing")
@@ -194,7 +194,7 @@ export default function StatusPanel({
             </li>
           ))}
         </ul>
-        {paged.total === 0 && <div className="py-14 text-center text-sm text-slate-500">Nothing to show here</div>}
+        {paged.total === 0 && <div className="flex flex-1 items-center justify-center py-14 text-sm text-slate-500">Nothing to show here</div>}
         <Pager {...paged} noun="plans" />
       </Card>
     </div>

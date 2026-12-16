@@ -70,11 +70,12 @@ export default function InsightsBar({
   const dot: Record<string, string> = { risk: "bg-red-500", neutral: "bg-slate-400" };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 flex items-center gap-1.5 text-[0.875rem] font-semibold text-slate-500">
+    // one line always (chips shorten instead of wrapping), so the page height does not depend on the advice
+    <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+      <span className="mr-1 flex shrink-0 items-center gap-1.5 text-[0.875rem] font-semibold text-slate-500">
         <Sparkles className="h-4 w-4" />
-        AI Recommendations
-        <InfoTip label="About AI Recommendations" tip="Next steps suggested from the plans in view" />
+        Recommendations
+        <InfoTip label="About Recommendations" tip="Next steps suggested from the plans in view" />
       </span>
       {chips.map((c, i) => (
         <Tip
@@ -82,11 +83,11 @@ export default function InsightsBar({
           key={i}
           tip={c.tip ?? "Open in Approvals & Ageing"}
           onClick={() => onFocus(c.focus)}
-          className="group flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[0.875rem] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-900"
+          className="group flex min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[0.875rem] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-900"
         >
           <span className={`h-2 w-2 shrink-0 rounded-full ${dot[c.tone]}`} />
-          {c.text}
-          <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-600" />
+          <span className="truncate">{c.text}</span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-600" />
         </Tip>
       ))}
       {chips.length === 0 && (
@@ -123,10 +124,10 @@ export function RecommendationsCard({
     <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05),0_1px_2px_rgba(15,23,42,0.04)]">
       <div className="flex items-center gap-2 bg-[#0c1a45] px-5 py-3 text-white">
         <Sparkles className="h-5 w-5 text-blue-300" />
-        <h3 className="text-base font-bold">AI Recommendations</h3>
+        <h3 className="text-base font-bold">Recommendations</h3>
         {/* light icon on the dark band */}
         <span className="[&_button]:text-blue-200 [&_button:hover]:text-white">
-          <InfoTip label="About AI Recommendations" tip="Next steps suggested from the plans in view" />
+          <InfoTip label="About Recommendations" tip="Next steps suggested from the plans in view" />
         </span>
       </div>
       <ul className="flex flex-1 flex-col gap-1 p-3">

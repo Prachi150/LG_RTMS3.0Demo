@@ -22,13 +22,12 @@ const STATE_TONE: Record<Step["state"], string> = {
 const who = (email?: string) => (email ? email.split("@")[0] : "");
 
 // One sign-off record, on one line: state (when the list mixes them), stage (when it spans stages), who and when.
-function StepCell({ p, s, filter }: { p: TestPlan; s: Step; filter: StepFilter }) {
+function StepCell({ s, filter }: { s: Step; filter: StepFilter }) {
   if (s.state === "current")
     return (
       <div className="flex min-w-0 items-center gap-2">
         {!filter.state && <span className={`shrink-0 font-semibold ${STATE_TONE.current}`}>Pending</span>}
         {!filter.stage && <Truncate className="min-w-0 font-semibold text-slate-800">{s.stage}</Truncate>}
-        <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
         {s.approvers.length > 0 && <Truncate className="min-w-0 text-slate-500">{s.approvers.join(", ")}</Truncate>}
       </div>
     );
@@ -82,7 +81,8 @@ function nowAt(p: TestPlan): { main: string; sub?: string } {
   if (p.phase === "Rejected")
     return { main: `${p.rejection?.kind ?? "Test plan"} · ${p.rejection?.stage ?? p.stage ?? "—"}`, sub: p.rejection?.reason || "No reason recorded" };
   if (p.phase === "Completed") return { main: "Report signed off", sub: p.report?.waitingSince ? fmtDate(p.report.waitingSince) : undefined };
-  return { main: p.stage ?? "—", sub: `Submitted ${fmtDate(p.submittedAt)}` };
+  const chain = p.phase === "Report Under Approval" ? "Result report sign-off" : "Test plan sign-off";
+  return { main: p.stage ?? "—", sub: isWaiting(p) ? chain : `Submitted ${fmtDate(p.submittedAt)}` };
 }
 
 const lastAt = (steps: Step[]) => Math.max(0, ...steps.map((s) => s.at?.getTime() ?? 0));
@@ -105,20 +105,21 @@ export default function PlanList({ view, plans, onOpen }: { view: ListView; plan
   return (
     <Card icon={<ListChecks />} title={`${rows.length} ${rows.length === 1 ? "test plan" : "test plans"}`} info="Click a row for the plan's full details">
       <div className="-mx-1 overflow-x-auto">
-        <table className="w-full min-w-[760px] table-fixed text-left text-[0.875rem]">
+        <table className="w-full min-w-[48rem] table-fixed text-left text-[0.875rem]">
+          {/* evenly spaced: every column the same width, Plan / part (id and part name) a little wider;
+              in a sign-off list the sign-off column (who and when) gets the extra instead */}
           <colgroup>
-            <col className="w-[24%]" />
-            <col className="w-[13%]" />
-            <col className="w-[17%]" />
-            <col className="w-[30%]" />
-            <col className="w-[16%]" />
+            {(step ? [18, 14, 14, 26, 14, 14] : [20, 16, 16, 16, 16, 16]).map((w, i) => (
+              <col key={i} style={{ width: `${w}%` }} />
+            ))}
           </colgroup>
           <thead className="bg-slate-50">
             <tr>
               <th className={TH}>Plan / part</th>
               <th className={TH}>Category</th>
               <th className={TH}>Supplier</th>
-              <th className={TH}>{step ? "Sign-off" : "Now at"}</th>
+              <th className={TH}>{step ? "Sign-off" : "Stage at"}</th>
+              <th className={TH}>Days</th>
               <th className={TH}>Status</th>
             </tr>
           </thead>
@@ -139,15 +140,19 @@ export default function PlanList({ view, plans, onOpen }: { view: ListView; plan
                     steps.length > 1 ? (
                       <StepsSummary steps={steps} filter={step} />
                     ) : (
-                      steps[0] && <StepCell p={p} s={steps[0]} filter={step} />
+                      steps[0] && <StepCell s={steps[0]} filter={step} />
                     )
-                  ) : isWaiting(p) ? (
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Truncate className="min-w-0 font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
-                      <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
-                    </div>
                   ) : (
                     <StackCell {...nowAt(p)} />
+                  )}
+                </td>
+                <td className={TD}>
+                  {isWaiting(p) ? (
+                    <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
+                  ) : (
+                    <Tip tip="Not waiting on a sign-off" className="text-slate-400">
+                      —
+                    </Tip>
                   )}
                 </td>
                 <td className={TD}>
@@ -155,7 +160,7 @@ export default function PlanList({ view, plans, onOpen }: { view: ListView; plan
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && <EmptyRow cols={5}>No test plans here for the current filters</EmptyRow>}
+            {rows.length === 0 && <EmptyRow cols={6}>No test plans here for the current filters</EmptyRow>}
           </tbody>
         </table>
       </div>

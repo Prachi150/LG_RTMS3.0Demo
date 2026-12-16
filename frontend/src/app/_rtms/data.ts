@@ -21,7 +21,7 @@ export const WAIT_TARGET_DAYS = 7;
 // report in report sign-off requested earlier (undated ones too). Plans that moved on stay.
 export const IGNORE_APPROVALS_BEFORE = new Date(2026, 11, 1); // 1 Dec 2026, local time
 
-export const PHASES = ["Plan Approval", "Testing", "Report Approval", "Completed", "Rejected"] as const;
+export const PHASES = ["Plan Under Approval", "Testing", "Report Under Approval", "Completed", "Rejected"] as const;
 export type Phase = (typeof PHASES)[number];
 
 export type StepState = "approved" | "current" | "pending" | "rejected";
@@ -178,12 +178,12 @@ const CATEGORY_CODES: Record<string, string> = {
   WPWATERPURIFIER: "Water Purifier",
 };
 const SHORT: Record<string, string> = {
-  "Air Conditioner": "AC",
-  Refrigerator: "Ref",
-  "Washing Machine": "Washer",
+  "Air Conditioner": "RAC",
+  Refrigerator: "REF",
+  "Washing Machine": "WM",
   Microwave: "MWO",
   "Water Purifier": "WP",
-  "Ceiling Fan": "Fan",
+  "Ceiling Fan": "CF",
 };
 
 // Every product line LG tests. One with no plans in the data still appears as an empty category (see RtmsApp).
@@ -454,24 +454,24 @@ export function buildDataset(set: TableSet): Dataset {
     if (/reject/i.test(statusText)) {
       phase = "Rejected";
       planCurrent = stageLabel;
-    } else if (report) phase = report.state === "completed" ? "Completed" : report.state === "rejected" ? "Rejected" : "Report Approval";
-    else if (/result report under approval/i.test(statusText)) phase = "Report Approval";
+    } else if (report) phase = report.state === "completed" ? "Completed" : report.state === "rejected" ? "Rejected" : "Report Under Approval";
+    else if (/result report under approval/i.test(statusText)) phase = "Report Under Approval";
     else if (/complete|closed|final report/i.test(statusText)) phase = "Completed";
     else if (/approved|testing|in progress|upload/i.test(statusText) && !/under approval/i.test(statusText)) phase = "Testing";
     else {
       const res = resolveStage(config ? Object.keys(config) : [], approvals, stageLabel);
-      phase = res.passed ? "Testing" : "Plan Approval";
+      phase = res.passed ? "Testing" : "Plan Under Approval";
       planCurrent = res.current;
     }
 
-    const planOutcome = phase === "Plan Approval" ? "pending" : phase === "Rejected" ? "rejected" : "passed";
+    const planOutcome = phase === "Plan Under Approval" ? "pending" : phase === "Rejected" ? "rejected" : "passed";
     const planSteps = row ? buildSteps(config, approvals, planCurrent, planOutcome) : [];
 
     const uploadedAt = epoch(row?.[TP.uploadedDate]);
     let waitingSince: Date | null = null;
-    if (phase === "Plan Approval") waitingSince = latest([uploadedAt, ...approvals.map((a) => a.at)]);
+    if (phase === "Plan Under Approval") waitingSince = latest([uploadedAt, ...approvals.map((a) => a.at)]);
     else if (phase === "Testing") waitingSince = latest([uploadedAt, ...approvals.map((a) => a.at)]);
-    else if (phase === "Report Approval") waitingSince = report?.waitingSince ?? null;
+    else if (phase === "Report Under Approval") waitingSince = report?.waitingSince ?? null;
 
     const planItems = items.get(id) ?? [];
     const name = str(row?.[TP.name]) || str(rrow?.[RP.planName]) || id;
@@ -494,9 +494,9 @@ export function buildDataset(set: TableSet): Dataset {
       statusText,
       phase,
       stage:
-        phase === "Report Approval" || (phase === "Rejected" && report?.state === "rejected")
+        phase === "Report Under Approval" || (phase === "Rejected" && report?.state === "rejected")
           ? report?.currentStage ?? stageLabel
-          : phase === "Plan Approval" || phase === "Rejected"
+          : phase === "Plan Under Approval" || phase === "Rejected"
           ? planCurrent
           : null,
       planSteps,
@@ -532,7 +532,7 @@ export function buildDataset(set: TableSet): Dataset {
   plans.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0));
 
   const pendingSince = (p: TestPlan) =>
-    p.phase === "Plan Approval" ? p.submittedAt : p.phase === "Report Approval" ? p.report?.requestedAt ?? p.submittedAt : undefined;
+    p.phase === "Plan Under Approval" ? p.submittedAt : p.phase === "Report Under Approval" ? p.report?.requestedAt ?? p.submittedAt : undefined;
   const stale = (p: TestPlan) => {
     const since = pendingSince(p);
     return since !== undefined && (!since || since < IGNORE_APPROVALS_BEFORE);
@@ -563,8 +563,8 @@ export function buildDataset(set: TableSet): Dataset {
   };
 
   const missingHistory = {
-    plans: plans.filter((p) => p.phase === "Plan Approval" && !planApprovals.has(p.id) && p.planSteps[0]?.state !== "current").length,
-    reports: plans.filter((p) => p.phase === "Report Approval" && p.report && !reportApprovals.has(p.report.id)).length,
+    plans: plans.filter((p) => p.phase === "Plan Under Approval" && !planApprovals.has(p.id) && p.planSteps[0]?.state !== "current").length,
+    reports: plans.filter((p) => p.phase === "Report Under Approval" && p.report && !reportApprovals.has(p.report.id)).length,
   };
   const allRuns = [...runs.values()].flat().filter((r) => !isHiddenPlan(r.planId)).sort((a, b) => (b.start?.getTime() ?? 0) - (a.start?.getTime() ?? 0));
   return { asOf, source: set.source, plans, knownStages, missingHistory, ignoredApprovals, runs: allRuns, warnings: set.warnings, orphanReports };
@@ -680,7 +680,9 @@ export interface Filters {
 }
 
 // The dashboard opens on this week (Sunday to the data date); Reset returns here.
-export const DEFAULT_FILTERS: Filters = { category: [], planType: [...PLAN_TYPES], supplier: [], stage: [], range: { preset: "thisWeek" } };
+// FPA test plans for this month unless the manager picks otherwise
+export const DEFAULT_PLAN_TYPES: PlanType[] = ["FPA"];
+export const DEFAULT_FILTERS: Filters = { category: [], planType: DEFAULT_PLAN_TYPES, supplier: [], stage: [], range: { preset: "thisMonth" } };
 
 export function applyFilters(plans: TestPlan[], f: Filters, asOf: Date, known?: Set<string>): TestPlan[] {
   const { from, to } = resolveRange(f.range, asOf);
@@ -746,7 +748,7 @@ export function countOptions(plans: TestPlan[], pick: (p: TestPlan) => string | 
 }
 
 // ── KPIs ────────────────────────────────────────────────────────────────────
-export const isWaiting = (p: TestPlan) => p.phase === "Plan Approval" || p.phase === "Report Approval";
+export const isWaiting = (p: TestPlan) => p.phase === "Plan Under Approval" || p.phase === "Report Under Approval";
 export const isOverdue = (p: TestPlan) => isWaiting(p) && (p.waitingDays ?? 0) > WAIT_TARGET_DAYS;
 
 export interface Kpis {
@@ -764,9 +766,9 @@ export function computeKpis(plans: TestPlan[], asOf: Date): Kpis {
   const count = (ph: Phase) => plans.filter((p) => p.phase === ph).length;
   const waiting = plans.filter(isWaiting).filter((p) => p.waitingDays !== null);
   return {
-    planApproval: count("Plan Approval"),
+    planApproval: count("Plan Under Approval"),
     testing: count("Testing"),
-    reportApproval: count("Report Approval"),
+    reportApproval: count("Report Under Approval"),
     completed: count("Completed"),
     rejected: count("Rejected"),
     overdue: plans.filter(isOverdue).length,
@@ -809,7 +811,7 @@ export function stageLoad(plans: TestPlan[]): StageLoad[] {
   const out = new Map<string, StageLoad & { sum: number }>();
   for (const p of plans.filter(isWaiting)) {
     if (!p.stage) continue;
-    const kind = p.phase === "Plan Approval" ? "Plan" : "Report";
+    const kind = p.phase === "Plan Under Approval" ? "Plan" : "Report";
     const key = `${kind}:${p.stage}`;
     const steps = kind === "Plan" ? p.planSteps : p.report?.steps ?? [];
     const approvers = steps.find((s) => same(s.stage, p.stage))?.approvers ?? [];

@@ -23,7 +23,6 @@ import {
   knownStageSet,
   stageOptions,
   TestPlan,
-  categoryOf,
   PRODUCT_CATEGORIES,
 } from "./data";
 import { AuthRequiredError, fetchTables } from "./source";
@@ -115,13 +114,6 @@ export default function RtmsApp() {
     setAttempt((n) => n + 1);
   }, []);
 
-  const signOut =
-    IOSENSE.dataSource === "live"
-      ? () => {
-          clearToken();
-          setLoad({ status: "signin" });
-        }
-      : undefined;
 
   // KPI cards and recommendations open their list in a modal; the page itself never moves
   const focusRisk = (focus: RiskFocus) => focus && setDetail({ kind: "focus", focus });
@@ -139,10 +131,9 @@ export default function RtmsApp() {
           }}
           onCategory={setOpenCategory}
           onRefresh={data.source === "live" ? reload : undefined}
-          onSignOut={signOut}
         />
       )}
-      <main ref={mainRef} className="min-w-0 flex-1 space-y-4 px-4 py-4 sm:px-6">
+      <main ref={mainRef} className="min-w-0 flex-1 space-y-4 self-start px-4 py-4 sm:px-6">
         {load.status === "loading" && (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-24 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -177,22 +168,6 @@ export default function RtmsApp() {
               {data.missingHistory.plans > 0 && ` and ${data.missingHistory.plans} test plans`} have no approval records in
               this snapshot, so they show at their last labelled stage and their wait times may be overstated. Export the
               Result_Plan_Approval and Test_Plan_Approval tables in full to correct this.
-            </span>
-          </div>
-        )}
-
-        {data && data.orphanReports.length > 0 && (
-          <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              <b>{data.orphanReports.length} result report{data.orphanReports.length === 1 ? "" : "s"} not counted:</b> their
-              test plan is no longer in Test_Plan (most likely deleted in IOsense) ·{" "}
-              {Object.entries(
-                data.orphanReports.reduce<Record<string, number>>((m, id) => ((m[categoryOf(id)] = (m[categoryOf(id)] ?? 0) + 1), m), {})
-              )
-                .sort((x, y) => y[1] - x[1])
-                .map(([c, n]) => `${c} ${n}`)
-                .join(", ")}
             </span>
           </div>
         )}
@@ -236,8 +211,7 @@ export default function RtmsApp() {
                 asOf={asOf}
                 source={data.source}
                 onRefresh={data.source === "live" ? reload : undefined}
-                onSignOut={signOut}
-              />
+                    />
 
               <KpiCards kpis={kpis} active={detail?.kind === "kpi" ? detail.kpi : null} onSelect={onSelectKpi} />
 

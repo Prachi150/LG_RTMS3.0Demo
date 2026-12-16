@@ -1,4 +1,4 @@
-import { ClipboardCheck, FlaskConical, LayoutDashboard, LogOut, RefreshCw } from "lucide-react";
+import { ClipboardCheck, FlaskConical, LayoutDashboard, RefreshCw } from "lucide-react";
 import { PRODUCT_CATEGORIES } from "./data";
 import CategoryIcon from "./CategoryIcon";
 import { Tab } from "./TopBar";
@@ -49,14 +49,12 @@ export default function Sidebar({
   onTab,
   onCategory,
   onRefresh,
-  onSignOut,
 }: {
   tab: Tab;
   category: string | null;
   onTab: (t: Tab) => void;
   onCategory: (c: string) => void;
   onRefresh?: () => void;
-  onSignOut?: () => void;
 }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-[5.25rem] shrink-0 flex-col bg-[#0c1a45] px-2 py-3 md:flex">
@@ -64,7 +62,6 @@ export default function Sidebar({
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700">
           <FlaskConical className="h-5 w-5" />
         </span>
-        <span className="text-[0.6875rem] font-bold tracking-wide">RTMS</span>
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
@@ -95,10 +92,9 @@ export default function Sidebar({
         ))}
       </nav>
 
-      {(onRefresh || onSignOut) && (
+      {onRefresh && (
         <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-2">
-          {onRefresh && <NavItem label="Reload" tip="Reload from IOsense" icon={<RefreshCw />} onClick={onRefresh} />}
-          {onSignOut && <NavItem label="Sign out" tip="Sign out of IOsense" icon={<LogOut />} onClick={onSignOut} />}
+          <NavItem label="Reload" tip="Reload from IOsense" icon={<RefreshCw />} onClick={onRefresh} />
         </div>
       )}
     </aside>

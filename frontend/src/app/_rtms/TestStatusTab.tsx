@@ -9,7 +9,7 @@ import {
   LabelList,
 } from "recharts";
 import { BarChart3, ChevronRight, LayoutGrid } from "lucide-react";
-import { TestPlan, PHASES, Phase, isOverdue, isWaiting, plansByCategory, WAIT_TARGET_DAYS } from "./data";
+import { TestPlan, PHASES, isOverdue, isWaiting, plansByCategory, WAIT_TARGET_DAYS } from "./data";
 import { ListView } from "./PlanList";
 import StageApprovals from "./StageApprovals";
 import CategoryIcon from "./CategoryIcon";
@@ -17,14 +17,7 @@ import { RecommendationsCard } from "./InsightsBar";
 import { RiskFocus } from "./TimelineRiskTab";
 import { AXIS_TICK, Bar3D, Card, COLORS, PHASE_COLOR, Pager, Tip, TOOLTIP_STYLE, Truncate, usePaged } from "./ui";
 
-const OVERALL = "\u0000overall";
-const PHASE_LIST: Record<Phase, string> = {
-  "Plan Approval": "Test plans waiting for plan sign-off",
-  Testing: "Approved test plans being tested",
-  "Report Approval": "Result reports waiting for sign-off",
-  Completed: "Test plans with the result report signed off",
-  Rejected: "Rejected test plans and result reports",
-}; // the overall bar's key; cannot collide with a category name
+const OVERALL = "\u0000overall"; // the overall bar's key; cannot collide with a category name
 
 type LabelProps = { x?: number | string; y?: number | string; width?: number | string; height?: number | string; value?: number | string; index?: number };
 const num = (v: number | string | undefined) => Number(v ?? 0);
@@ -109,12 +102,17 @@ export default function TestStatusTab({
       pick: (p: TestPlan) => p.category === category && isOverdue(p),
     },
   ] as const;
-  const openPhase = (category: string, phase: Phase) =>
+  // a click anywhere in a bar's column: the Overall bar lists every plan in view, a category bar opens it
+  const openColumn = (i: number | undefined) => {
+    const c = i === undefined ? undefined : bars[i]?.category;
+    if (!c) return;
+    if (c !== OVERALL) return onOpenCategory(c);
     onList({
-      title: `${category === OVERALL ? "All categories" : category} · ${phase}`,
-      subtitle: `${PHASE_LIST[phase]}, all categories. Click a plan for its full details`,
-      pick: (p) => p.phase === phase && (category === OVERALL || p.category === category),
+      title: "All categories",
+      subtitle: `Every test plan in view, ${PHASES.filter((ph) => overall[ph]).map((ph) => `${overall[ph]} ${ph.toLowerCase()}`).join(" · ")}. Click a plan for its full details`,
+      pick: () => true,
     });
+  };
   // total above each bar, clear of the 3D top face
   const BarTotal = ({ x, y, width, index }: LabelProps) => {
     const total = bars[index ?? -1]?.total;
@@ -130,13 +128,14 @@ export default function TestStatusTab({
   return (
     <div className="space-y-4">
 
-      {/* row 1: chart beside the sign-off stage table; fixed height so the table scrolls rather than stretching the row */}
-      <div className="grid grid-cols-1 gap-4 lg:h-[22.75rem] lg:grid-cols-12">
+      {/* row 1: chart beside the sign-off stage table. A minimum height, not a fixed one: when the stage table
+          needs more room the row grows (and the page text shrinks to fit), it never spills into the row below */}
+      <div className="grid grid-cols-1 gap-4 lg:min-h-[22.75rem] lg:grid-cols-12">
         <Card
           className="lg:col-span-7"
           icon={<BarChart3 />}
           title="Plans by Category"
-          info="Overall and per category, split by phase. Click a category bar to open that category, or a segment of the Overall bar to list its plans"
+          info="Overall and per category, split by phase. Click the Overall bar to list every plan, or a category bar to open that category"
           right={
             // what the colours mean; the number above a bar is its total, the numbers inside are per phase
             <div className="flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 pt-1 text-xs text-slate-600">
@@ -146,46 +145,47 @@ export default function TestStatusTab({
                   {ph}
                 </span>
               ))}
-              <span className="text-slate-400">· number on top = total plans</span>
             </div>
           }
         >
-          <div className="min-h-[15rem] flex-1">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={bars} margin={{ top: 24, right: 14, left: -14, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
-                {/* tilted + truncated so long category names don't overlap; the tooltip shows the full name */}
-                <XAxis
-                  dataKey="short"
-                  tick={AXIS_TICK}
-                  interval={0}
-                  angle={-35}
-                  textAnchor="end"
-                  height={52}
-                  tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)}
-                />
-                <YAxis tick={AXIS_TICK} allowDecimals={false} />
-                <Tooltip cursor={{ fill: "#f1f5f9" }} content={<CategoryTip />} />
-                {PHASES.map((ph, i) => (
-                  <Bar
-                    key={ph}
-                    dataKey={ph}
-                    stackId="a"
-                    fill={PHASE_COLOR[ph]}
-                    shape={<Bar3D />}
-                    cursor="pointer"
-                    onClick={(d: { payload?: { category?: string } }) => {
-                      const c = d.payload?.category;
-                      if (c === OVERALL) openPhase(c, ph);
-                      else if (c) onOpenCategory(c);
-                    }}
-                  >
-                    <LabelList dataKey={ph} content={<SegmentCount />} />
-                    {i === PHASES.length - 1 && <LabelList dataKey="total" content={<BarTotal />} />}
-                  </Bar>
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
+          {/* the chart is laid over its box (absolute) so its last drawn size never props the card open: after a
+              resize or a text re-fit the box sets the size and the chart follows */}
+          <div className="relative min-h-[15rem] flex-1">
+            <div className="absolute inset-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={bars}
+                  margin={{ top: 24, right: 14, left: -14, bottom: 0 }}
+                  className="cursor-pointer"
+                  onClick={(state: { activeTooltipIndex?: number } | null) => openColumn(state?.activeTooltipIndex)}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+                  {/* short codes (RAC, MWO…) sit flat in a band just tall enough for them; a long name (a category
+                      without a code) is cut short, the tooltip shows it in full */}
+                  <XAxis
+                    dataKey="short"
+                    tick={AXIS_TICK}
+                    interval={0}
+                    height={26}
+                    tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)}
+                  />
+                  <YAxis tick={AXIS_TICK} allowDecimals={false} />
+                  <Tooltip cursor={{ fill: "#f1f5f9" }} content={<CategoryTip />} />
+                  {PHASES.map((ph, i) => (
+                    <Bar
+                      key={ph}
+                      dataKey={ph}
+                      stackId="a"
+                      fill={PHASE_COLOR[ph]}
+                      shape={<Bar3D />}
+                    >
+                      <LabelList dataKey={ph} content={<SegmentCount />} />
+                      {i === PHASES.length - 1 && <LabelList dataKey="total" content={<BarTotal />} />}
+                    </Bar>
+                  ))}
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </Card>
 
@@ -239,9 +239,9 @@ export default function TestStatusTab({
                           e.stopPropagation();
                           onList({ title: `${c.category} · ${st.label}`, subtitle: `${st.tip}. Click a plan for its full details`, pick: st.pick });
                         }}
-                        className="-m-1.5 rounded-lg p-1.5 text-left transition hover:bg-white hover:shadow-[0_1px_3px_rgba(15,23,42,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                        className="group/stat -m-1.5 rounded-lg p-1.5 text-left transition hover:bg-white hover:shadow-[0_1px_3px_rgba(15,23,42,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
                       >
-                        <div className={`text-xl font-bold tabular-nums ${red ? "text-red-600" : "text-slate-900"} ${n ? "underline decoration-dotted decoration-2 underline-offset-4 " + (red ? "decoration-red-300" : "decoration-slate-300") : ""}`}>
+                        <div className={`text-xl font-bold tabular-nums transition ${red ? "text-red-600" : "text-slate-900"} ${n ? "group-hover/stat:text-blue-700" : ""}`}>
                           {n}
                         </div>
                         <div className="text-xs text-slate-500">{st.label}</div>

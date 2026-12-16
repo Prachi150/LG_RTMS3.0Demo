@@ -1,4 +1,4 @@
-import { BarChart3, LayoutGrid, TrendingUp, RotateCcw, RefreshCw, LogOut } from "lucide-react";
+import { BarChart3, LayoutGrid, TrendingUp, RotateCcw, RefreshCw } from "lucide-react";
 import { DEFAULT_FILTERS, Filters, fmtDateTime } from "./data";
 import { FilterSelect, Option, Segmented } from "./controls";
 import DateRangePicker from "./DateRangePicker";
@@ -33,7 +33,6 @@ export default function TopBar({
   asOf,
   source,
   onRefresh,
-  onSignOut,
 }: {
   tab: Tab;
   setTab: (t: Tab) => void;
@@ -46,12 +45,11 @@ export default function TopBar({
   asOf: Date;
   source: "snapshot" | "live";
   onRefresh?: () => void;
-  onSignOut?: () => void;
 }) {
   const dirty = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
 
   return (
-    <header className="flex flex-wrap items-center gap-2">
+    <header data-fit-line className="flex flex-wrap items-center gap-2">
       <h1 className="mr-3 flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
         <BarChart3 className="h-6 w-6 text-blue-700" />
         Test Plan Tracking
@@ -104,17 +102,6 @@ export default function TopBar({
             className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 md:hidden"
           >
             <RefreshCw className="h-4 w-4" />
-          </Tip>
-        )}
-        {onSignOut && (
-          <Tip
-            as="button"
-            tip="Sign out of IOsense"
-            onClick={onSignOut}
-            aria-label="Sign out"
-            className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 md:hidden"
-          >
-            <LogOut className="h-4 w-4" />
           </Tip>
         )}
       </div>

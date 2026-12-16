@@ -54,7 +54,7 @@ export default function TimelineRiskTab({
   const dense = !only;
   const td = dense ? TD_DENSE : TD;
   const stagePage = usePaged(stages, PAGE.stages[dense ? "page" : "modal"]);
-  const atFocus = (p: TestPlan) => !stageFocus || (p.stage === stageFocus.stage && (p.phase === "Plan Approval") === (stageFocus.kind === "Plan"));
+  const atFocus = (p: TestPlan) => !stageFocus || (p.stage === stageFocus.stage && (p.phase === "Plan Under Approval") === (stageFocus.kind === "Plan"));
   const queue = usePaged(waitingQueue(plans).filter(atFocus), PAGE.table[dense ? "page" : "modal"]);
   const rejected = usePaged(plans.filter((p) => p.phase === "Rejected"), PAGE.table[dense ? "page" : "modal"]);
   const overdue = plans.filter((p) => isOverdue(p) && atFocus(p)).length;
@@ -81,8 +81,9 @@ export default function TimelineRiskTab({
 
   return (
     <div className={outer}>
-      {/* fixed row height on the full page so it fits one screen; the stage list pages instead of growing */}
-      <div className={only ? "contents" : "grid grid-cols-1 gap-4 lg:h-[18.5rem] lg:grid-cols-12"}>
+      {/* minimum row height on the full page (the stage list pages rather than growing); if its content needs
+          more the row grows instead of spilling into the tables below */}
+      <div className={only ? "contents" : "grid grid-cols-1 gap-4 lg:min-h-[17.5rem] lg:grid-cols-12"}>
         {!only && (
         <Card
           icon={<TrendingUp />}
@@ -91,33 +92,36 @@ export default function TimelineRiskTab({
           className="lg:col-span-7"
         >
           {/* lines float above the grid on a soft shadow for a 3D feel */}
-          <div className="min-h-[12rem] flex-1 cursor-pointer [&_.recharts-line-curve]:[filter:drop-shadow(0_5px_3px_rgba(15,23,42,0.28))]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={flow}
-                margin={{ top: 8, right: 16, left: -14, bottom: 0 }}
-                onClick={(state: { activeTooltipIndex?: number } | null) => openWeek(state?.activeTooltipIndex)}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
-                <XAxis dataKey="week" tick={AXIS_TICK} tickMargin={8} minTickGap={16} />
-                <YAxis tick={AXIS_TICK} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={TOOLTIP_STYLE}
-                  labelFormatter={(l, items) => `Week from ${l}${items?.some((x) => Number(x.value) > 0) ? " · click for its plans" : ""}`}
-                />
-                <Legend iconType="plainline" verticalAlign="top" align="right" height={32} wrapperStyle={{ fontSize: "0.875rem" }} />
-                <Line type="monotone" dataKey="Plans submitted" stroke={COLORS.amber} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="Reports requested" stroke={COLORS.violet} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="Completed" stroke={COLORS.green} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="Rejected" stroke={COLORS.graphite} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-              </LineChart>
-            </ResponsiveContainer>
+          {/* chart laid over its box (absolute) so its last drawn size never props the card open after a resize */}
+          <div className="relative min-h-[11rem] flex-1 cursor-pointer [&_.recharts-line-curve]:[filter:drop-shadow(0_5px_3px_rgba(15,23,42,0.28))]">
+            <div className="absolute inset-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={flow}
+                  margin={{ top: 8, right: 16, left: -14, bottom: 0 }}
+                  onClick={(state: { activeTooltipIndex?: number } | null) => openWeek(state?.activeTooltipIndex)}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+                  <XAxis dataKey="week" tick={AXIS_TICK} tickMargin={8} minTickGap={16} />
+                  <YAxis tick={AXIS_TICK} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    labelFormatter={(l, items) => `Week from ${l}${items?.some((x) => Number(x.value) > 0) ? " · click for its plans" : ""}`}
+                  />
+                  <Legend iconType="plainline" verticalAlign="top" align="right" height={32} wrapperStyle={{ fontSize: "0.875rem" }} />
+                  <Line type="monotone" dataKey="Plans submitted" stroke={COLORS.amber} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="Reports requested" stroke={COLORS.violet} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="Completed" stroke={COLORS.green} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="Rejected" stroke={COLORS.graphite} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </Card>
         )}
 
         {show("stages") && (
-        <div className="min-h-0 rounded-2xl lg:col-span-5">
+        <div className={`min-h-0 rounded-2xl ${only ? "" : "lg:col-span-5"}`}>
           <Card
             icon={<Timer />}
             title="Sign-off Delay by Stage"
@@ -161,7 +165,7 @@ export default function TimelineRiskTab({
         )}
       </div>
 
-      <div className={only ? "contents" : "grid grid-cols-1 gap-4 xl:grid-cols-2"}>
+      <div className={only ? "contents" : "grid grid-cols-1 gap-4 lg:grid-cols-2"}>
         {show("waiting") && (
         <div className="rounded-2xl">
           <Card
@@ -206,7 +210,7 @@ export default function TimelineRiskTab({
             }
           >
             <div className="-mx-1 overflow-x-auto">
-              <table className="w-full min-w-[560px] table-fixed text-left text-[0.875rem]">
+              <table className="w-full min-w-[36rem] table-fixed lg:min-w-0 text-left text-[0.875rem]">
                 <colgroup>
                   <col className="w-[34%]" />
                   <col className="w-[30%]" />
@@ -223,7 +227,7 @@ export default function TimelineRiskTab({
                 </thead>
                 <tbody>
                   {queue.rows.map((p) => {
-                    const steps = p.phase === "Plan Approval" ? p.planSteps : p.report?.steps ?? [];
+                    const steps = p.phase === "Plan Under Approval" ? p.planSteps : p.report?.steps ?? [];
                     const who = steps.find((s) => s.state === "current")?.approvers.join(", ");
                     return (
                       <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
@@ -266,7 +270,7 @@ export default function TimelineRiskTab({
             }
           >
             <div className="-mx-1 overflow-x-auto">
-              <table className="w-full min-w-[640px] table-fixed text-left text-[0.875rem]">
+              <table className="w-full min-w-[40rem] table-fixed lg:min-w-0 text-left text-[0.875rem]">
                 <colgroup>
                   <col className="w-[22%]" />
                   <col className="w-[18%]" />

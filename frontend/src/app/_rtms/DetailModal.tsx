@@ -70,7 +70,7 @@ function SubmittedList({ plans, asOf, onOpen }: { plans: TestPlan[]; asOf: Date;
   return (
     <Card icon={<CalendarPlus />} title="Submitted in the last 7 days" info="Newest first">
       <div className="-mx-1 overflow-x-auto">
-        <table className="w-full min-w-[640px] table-fixed text-left text-[0.875rem]">
+        <table className="w-full min-w-[40rem] table-fixed text-left text-[0.875rem]">
           <colgroup>
             <col className="w-[28%]" />
             <col className="w-[18%]" />

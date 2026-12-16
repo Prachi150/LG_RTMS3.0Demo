@@ -11,13 +11,13 @@ import {
   Filters,
   knownStageSet,
   planTypeOptions,
-  PLAN_TYPES,
+  DEFAULT_PLAN_TYPES,
   fmtDate,
   isOverdue,
   progressOf,
   stageOptions,
 } from "./data";
-import { Card, EmptyRow, Pager, PlanCell, ProgressBar, StatusBadge, TD_DENSE, TH, Tip, TR, Truncate, WaitPill, testsTip, usePaged } from "./ui";
+import { Card, Pager, PlanCell, ProgressBar, StatusBadge, TD_DENSE, TH, Tip, TR, Truncate, WaitPill, testsTip, usePaged } from "./ui";
 import KpiCards, { KpiId } from "./KpiCards";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import InsightsBar from "./InsightsBar";
@@ -26,6 +26,9 @@ import { TAB_ITEMS, Tab } from "./TopBar";
 import { FilterSelect, Segmented } from "./controls";
 import DateRangePicker from "./DateRangePicker";
 import CategoryIcon from "./CategoryIcon";
+
+// every row (and every blank one) the same height, so a page of plans is always the same height
+const ROW_H = "h-[2.75rem]";
 
 export default function CategoryDashboard({
   allPlans,
@@ -71,15 +74,18 @@ export default function CategoryDashboard({
   const table = usePaged(plans, 10);
 
   const kpis = computeKpis(plans, asOf);
-  const filtersActive = planTypeF.length < PLAN_TYPES.length || supplierF.length > 0 || stageF.length > 0 || range.preset !== DEFAULT_FILTERS.range.preset;
+  const filtersActive = planTypeF.join() !== DEFAULT_PLAN_TYPES.join() || supplierF.length > 0 || stageF.length > 0 || range.preset !== DEFAULT_FILTERS.range.preset;
 
   // KPI cards and recommendations open their list in a modal; the page itself never moves
   const focusRisk = (focus: RiskFocus) => focus && setDetail({ kind: "focus", focus });
   const onSelectKpi = (kpi: KpiId) => setDetail({ kind: "kpi", kpi });
 
+  // fills the screen height (main has 2rem of padding) so a short list does not leave the page half empty
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-h-[calc(100dvh-2rem)] flex-col gap-4">
+      {/* one line on a desktop whatever the category's name (it shortens instead), so every category page
+          is laid out, and its text sized, the same */}
+      <div data-fit-line className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:[&>*]:shrink-0">
         <Tip
           as="button"
           tip="Back to all categories"
@@ -89,10 +95,12 @@ export default function CategoryDashboard({
         >
           <ArrowLeft className="h-4 w-4" />
         </Tip>
-        <h2 className="mr-3 flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
-          <CategoryIcon category={category} className="h-6 w-6 text-blue-700" />
-          {category}
-          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+        <h2 className="mr-3 flex min-w-0 items-center gap-2 text-xl font-bold tracking-tight text-slate-900 lg:!shrink">
+          <CategoryIcon category={category} className="h-6 w-6 shrink-0 text-blue-700" />
+          <span className="truncate" title={category}>
+            {category}
+          </span>
+          <span className="shrink-0 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
             {plans.length} {plans.length === 1 ? "plan" : "plans"}
           </span>
         </h2>
@@ -104,9 +112,9 @@ export default function CategoryDashboard({
         {filtersActive && (
           <Tip
             as="button"
-            tip="Clear filters (back to This Week)"
+            tip="Clear filters (back to FPA, This Month)"
             onClick={() => {
-              setPlanTypeF([...PLAN_TYPES]);
+              setPlanTypeF(DEFAULT_PLAN_TYPES);
               setSupplierF([]);
               setStageF([]);
               setRange(DEFAULT_FILTERS.range);
@@ -126,23 +134,23 @@ export default function CategoryDashboard({
       {tab === "timeline" ? (
         <TimelineRiskTab plans={plans} asOf={asOf} range={range} onOpen={onOpen} planOpen={planOpen} />
       ) : (
-        <div className="space-y-4">
-          <Card icon={<ListChecks />} title={`${category} — all test plans`} info="Click a row for full details">
+        <div className="flex flex-1 flex-col">
+          <Card className="flex-1" icon={<ListChecks />} title={`${category} — all test plans`} info="Click a row for full details">
             <div className="-mx-1 overflow-x-auto">
-              <table className="w-full min-w-[760px] table-fixed text-left text-[0.875rem]">
+              <table className="w-full min-w-[52rem] table-fixed text-left text-[0.875rem]">
                 <colgroup>
-                  <col className="w-[26%]" />
+                  {/* evenly spaced: every column the same width, Plan / part (id and part name) a little wider */}
                   <col className="w-[20%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[13%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[13%]" />
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <col key={i} className="w-[13.33%]" />
+                  ))}
                 </colgroup>
                 <thead className="bg-slate-50">
                   <tr>
                     <th className={TH}>Plan / part</th>
                     <th className={TH}>Supplier</th>
-                    <th className={TH}>Stage</th>
+                    <th className={TH}>Stage at</th>
+                    <th className={TH}>Days</th>
                     <th className={TH}>Tests done</th>
                     <th className={TH}>Submitted</th>
                     <th className={TH}>Status</th>
@@ -151,9 +159,9 @@ export default function CategoryDashboard({
                 <tbody>
                   {table.rows.map((p) => {
                     const pr = progressOf(p);
-                    const open = p.phase === "Plan Approval" || p.phase === "Report Approval";
+                    const open = p.phase === "Plan Under Approval" || p.phase === "Report Under Approval";
                     return (
-                      <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
+                      <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={`${TR} ${ROW_H}`}>
                         <td className={TD_DENSE}>
                           <PlanCell p={p} dense />
                         </td>
@@ -161,10 +169,10 @@ export default function CategoryDashboard({
                           <Truncate className="text-slate-700">{p.supplier || "—"}</Truncate>
                         </td>
                         <td className={TD_DENSE}>
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Truncate className="min-w-0 font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
-                            {open && p.waitingDays !== null && <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />}
-                          </div>
+                          <Truncate className="font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
+                        </td>
+                        <td className={TD_DENSE}>
+                          {open ? <WaitPill days={p.waitingDays} overdue={isOverdue(p)} /> : <span className="text-slate-400">—</span>}
                         </td>
                         <td className={TD_DENSE}>
                           {pr.total === null && pr.done === 0 ? (
@@ -173,7 +181,7 @@ export default function CategoryDashboard({
                             </Tip>
                           ) : (
                             <Tip as="div" tip={testsTip(pr)} className="flex items-center gap-2">
-                              <span className="w-14 shrink-0">
+                              <span className="min-w-14 max-w-[9rem] flex-1">
                                 <ProgressBar value={pr.pct ?? 0} />
                               </span>
                               <span className="text-xs tabular-nums text-slate-500">
@@ -189,15 +197,30 @@ export default function CategoryDashboard({
                       </tr>
                     );
                   })}
-                  {plans.length === 0 && (
-                    <EmptyRow cols={6}>
-                      {inCategory.length === 0 ? `No ${category} test plans in the data yet` : "No test plans match the current filters"}
-                    </EmptyRow>
-                  )}
+                  {/* blank rows up to a full page: every category's page is the same height, so the page
+                      text is sized the same whether it lists 1 plan or 10 (the empty message sits in the first) */}
+                  {Array.from({ length: table.size - table.rows.length }, (_, i) => (
+                    <tr key={`pad-${i}`} aria-hidden={!(plans.length === 0 && i === 0)} className={`border-b border-transparent ${ROW_H}`}>
+                      <td colSpan={7} className={`${TD_DENSE} text-center text-slate-500`}>
+                        {plans.length === 0 && i === 0 ? (
+                          inCategory.length === 0 ? (
+                            `No ${category} test plans in the data yet`
+                          ) : (
+                            "No test plans match the current filters"
+                          )
+                        ) : (
+                          <span className="invisible">
+                            <WaitPill days={1} overdue={false} />
+                            <StatusBadge phase="Completed" />
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
-            <Pager {...table} noun="plans" />
+            <Pager {...table} noun="plans" keepSpace />
           </Card>
         </div>
       )}
