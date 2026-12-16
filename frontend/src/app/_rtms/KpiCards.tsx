@@ -24,6 +24,17 @@ export type KpiId =
   | "submittedThisWeek"
   | "avgWait";
 
+export const KPI_LABEL: Record<KpiId, string> = {
+  planApproval: "Plans Pending Approval",
+  testing: "In Testing",
+  reportApproval: "Reports Pending Approval",
+  completed: "Completed",
+  rejected: "Rejected Plans",
+  overdue: `Pending > ${WAIT_TARGET_DAYS} Days`,
+  submittedThisWeek: "Submitted This Week",
+  avgWait: "Avg Sign-off Delay",
+};
+
 interface CardDef {
   id: KpiId;
   label: string;
@@ -46,90 +57,91 @@ export default function KpiCards({
   const cards: CardDef[] = [
     {
       id: "planApproval",
-      label: "Plans Pending Approval",
+      label: KPI_LABEL.planApproval,
       value: String(kpis.planApproval),
       tip: "Test plans waiting for sign-off",
       icon: <ClipboardCheck className="h-5 w-5" />,
-      tint: "text-amber-700 bg-amber-50",
+      tint: "bg-amber-500",
     },
     {
       id: "testing",
-      label: "In Testing",
+      label: KPI_LABEL.testing,
       value: String(kpis.testing),
       tip: "Approved plans being tested",
       icon: <FlaskConical className="h-5 w-5" />,
-      tint: "text-blue-700 bg-blue-50",
+      tint: "bg-blue-600",
     },
     {
       id: "reportApproval",
-      label: "Reports Pending Approval",
+      label: KPI_LABEL.reportApproval,
       value: String(kpis.reportApproval),
       tip: "Result reports waiting for sign-off",
       icon: <FileCheck2 className="h-5 w-5" />,
-      tint: "text-violet-700 bg-violet-50",
+      tint: "bg-violet-500",
     },
     {
       id: "completed",
-      label: "Completed",
+      label: KPI_LABEL.completed,
       value: String(kpis.completed),
       tip: "Result report signed off",
       icon: <CheckCircle2 className="h-5 w-5" />,
-      tint: "text-emerald-700 bg-emerald-50",
+      tint: "bg-emerald-500",
     },
     {
       id: "rejected",
-      label: "Rejected Plans",
+      label: KPI_LABEL.rejected,
       value: String(kpis.rejected),
       tip: "Test plans or result reports rejected at a sign-off stage",
       icon: <XCircle className="h-5 w-5" />,
-      tint: "text-slate-600 bg-slate-100",
+      tint: "bg-slate-500",
     },
     {
       id: "overdue",
-      label: `Pending > ${WAIT_TARGET_DAYS} Days`,
+      label: KPI_LABEL.overdue,
       value: String(kpis.overdue),
       tip: `Sign-offs pending over ${WAIT_TARGET_DAYS} days at one stage`,
       icon: <Hourglass className="h-5 w-5" />,
-      tint: "text-red-700 bg-red-50",
+      tint: "bg-red-500",
     },
     {
       id: "submittedThisWeek",
-      label: "Submitted This Week",
+      label: KPI_LABEL.submittedThisWeek,
       value: String(kpis.submittedThisWeek),
       tip: "Submitted in the last 7 days",
       icon: <CalendarPlus className="h-5 w-5" />,
-      tint: "text-slate-600 bg-slate-100",
+      tint: "bg-indigo-500",
     },
     {
       id: "avgWait",
-      label: "Avg Sign-off Delay",
+      label: KPI_LABEL.avgWait,
       value: String(kpis.avgWaitDays),
       unit: "d",
       tip: "Average days open sign-offs have been pending",
       icon: <Timer className="h-5 w-5" />,
-      tint: "text-slate-600 bg-slate-100",
+      tint: "bg-cyan-600",
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
       {cards.map((c) => (
         <Tip
           as="button"
           key={c.id}
           tip={c.tip}
           onClick={() => onSelect(c.id)}
-          className={`group flex items-center gap-3.5 rounded-xl border bg-white px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04),0_1px_3px_rgba(15,23,42,0.06)] transition hover:border-slate-300 hover:shadow-[0_4px_14px_rgba(15,23,42,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
-            active === c.id ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200/80"
+          className={`group flex items-center gap-3 rounded-xl border bg-white px-3.5 py-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04),0_1px_3px_rgba(15,23,42,0.06)] transition hover:border-blue-200 hover:shadow-[0_4px_14px_rgba(15,23,42,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+            active === c.id ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-200/80"
           }`}
         >
-          <div className={`shrink-0 rounded-lg p-2.5 ${c.tint}`}>{c.icon}</div>
+          <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-sm ${c.tint}`}>{c.icon}</div>
           <div className="min-w-0">
             <div className="flex items-baseline gap-1">
               <span className="text-2xl font-bold leading-none tabular-nums text-slate-900">{c.value}</span>
               {c.unit && <span className="text-sm font-semibold text-slate-500">{c.unit}</span>}
             </div>
-            <div className="mt-1.5 truncate text-[0.875rem] font-semibold text-slate-700">{c.label}</div>
+            {/* long labels wrap to a second line rather than being cut off in the 8-across row */}
+            <div className="mt-1 line-clamp-2 text-[0.875rem] font-semibold leading-snug text-slate-600">{c.label}</div>
           </div>
         </Tip>
       ))}

@@ -1,83 +1,111 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import { useEffect, useRef, useState } from "react";
-import { Hourglass, X, XCircle } from "lucide-react";
-import { TestPlan, StageLoad, weeklyFlow, stageLoad, waitingQueue, fmtDate, isOverdue, WAIT_TARGET_DAYS, DateRange, resolveRange } from "./data";
-import { AXIS_TICK, Card, COLORS, EmptyRow, Pager, StatusBadge, TD, TH, Tip, TOOLTIP_STYLE, TR, Truncate, WaitPill, shortId, usePaged } from "./ui";
+import { useState } from "react";
+import Modal from "./Modal";
+import PlanList, { ListView } from "./PlanList";
+import { Hourglass, X, XCircle, TrendingUp, Timer, ListOrdered } from "lucide-react";
+import {
+  TestPlan,
+  StageLoad,
+  weeklyFlow,
+  stageLoad,
+  waitingQueue,
+  fmtDate,
+  isOverdue,
+  WAIT_TARGET_DAYS,
+  DateRange,
+  resolveRange,
+  FLOW_LINES,
+  inFlowWeek,
+} from "./data";
+import { AXIS_TICK, Card, COLORS, EmptyRow, Pager, PlanCell, StackCell, StatusBadge, TD, TD_DENSE, TH, Tip, TOOLTIP_STYLE, TR, Truncate, WaitPill, usePaged } from "./ui";
 
 export type RiskFocus = "waiting" | "stages" | "rejected" | null;
 
-const STAGE_PAGE = 7;
-const TABLE_PAGE = 8;
+// rows per page: the full page fits one screen, so it shows fewer, one-line rows; a modal has room for more
+const PAGE = { stages: { page: 5, modal: 7 }, table: { page: 6, modal: 8 } };
 
 export default function TimelineRiskTab({
   plans,
   asOf,
   range,
   onOpen,
-  focus = null,
-  focusNonce = 0,
+  only = null,
+  initialStage = null,
+  planOpen = false,
 }: {
   plans: TestPlan[];
   asOf: Date;
   range?: DateRange;
   onOpen: (p: TestPlan) => void;
-  focus?: RiskFocus;
-  focusNonce?: number;
+  // just one section, for a modal: "stages" also shows the delay list a stage click narrows
+  only?: RiskFocus;
+  initialStage?: Pick<StageLoad, "stage" | "kind"> | null; // delay list starts narrowed to this stage
+  planOpen?: boolean; // the plan drawer is open over the stage modal
 }) {
-  const waitingRef = useRef<HTMLDivElement>(null);
-  const stagesRef = useRef<HTMLDivElement>(null);
-  const rejectedRef = useRef<HTMLDivElement>(null);
-  const [glow, setGlow] = useState<RiskFocus>(null);
-  // a stage clicked in Sign-off Delay by Stage narrows Longest Sign-off Delay to it
-  const [stageFocus, setStageFocus] = useState<Pick<StageLoad, "stage" | "kind"> | null>(null);
-
-  useEffect(() => {
-    if (!focus) return;
-    const el = { waiting: waitingRef, stages: stagesRef, rejected: rejectedRef }[focus]?.current;
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      setGlow(focus);
-      const t = setTimeout(() => setGlow(null), 1900);
-      return () => clearTimeout(t);
-    }
-  }, [focus, focusNonce]);
-
-  const glowCls = (key: RiskFocus) => (glow === key ? "ring-2 ring-slate-900 ring-offset-2 transition" : "transition");
+  // a stage clicked in Sign-off Delay by Stage narrows Longest Sign-off Delay to it (in a modal on the full page)
+  const [stageFocus, setStageFocus] = useState<Pick<StageLoad, "stage" | "kind"> | null>(initialStage);
+  const [stageModal, setStageModal] = useState<Pick<StageLoad, "stage" | "kind"> | null>(null);
+  const [listModal, setListModal] = useState<ListView | null>(null); // a chart week or the over-target count
 
   const flow = weeklyFlow(plans, asOf, range ? resolveRange(range, asOf) : undefined);
 
   const stages = stageLoad(plans);
   const maxStage = Math.max(1, ...stages.map((s) => s.count));
-  const stagePage = usePaged(stages, STAGE_PAGE);
+  const dense = !only;
+  const td = dense ? TD_DENSE : TD;
+  const stagePage = usePaged(stages, PAGE.stages[dense ? "page" : "modal"]);
   const atFocus = (p: TestPlan) => !stageFocus || (p.stage === stageFocus.stage && (p.phase === "Plan Approval") === (stageFocus.kind === "Plan"));
-  const queue = usePaged(waitingQueue(plans).filter(atFocus), TABLE_PAGE);
-  const rejected = usePaged(plans.filter((p) => p.phase === "Rejected"), TABLE_PAGE);
+  const queue = usePaged(waitingQueue(plans).filter(atFocus), PAGE.table[dense ? "page" : "modal"]);
+  const rejected = usePaged(plans.filter((p) => p.phase === "Rejected"), PAGE.table[dense ? "page" : "modal"]);
   const overdue = plans.filter((p) => isOverdue(p) && atFocus(p)).length;
+  // a week clicked on the intake chart: every plan counted in that week, on any line
+  const openWeek = (i: number | undefined) => {
+    const w = i === undefined ? undefined : flow[i];
+    if (!w || FLOW_LINES.every((l) => !w[l])) return; // an empty week has nothing to list
+    const counts = FLOW_LINES.map((l) => `${w[l]} ${l.toLowerCase()}`).join(" · ");
+    setListModal({
+      title: `Week from ${w.week}`,
+      subtitle: `${counts}. Click a plan for its full details`,
+      pick: (p) => FLOW_LINES.some((l) => inFlowWeek(p, l, w.from, w.to)),
+    });
+  };
   const openStage = (s: StageLoad) => {
+    if (!only) return setStageModal({ stage: s.stage, kind: s.kind }); // full page: the stage's list opens in a modal
     setStageFocus({ stage: s.stage, kind: s.kind });
     queue.setPage(0);
-    waitingRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    setGlow("waiting");
-    setTimeout(() => setGlow(null), 1900);
   };
 
+  const show = (k: Exclude<RiskFocus, null>) => !only || only === k || (only === "stages" && k === "waiting");
+  // in a modal the two grids dissolve ("contents") so the shown cards sit in one simple grid
+  const outer = !only ? "space-y-4" : only === "stages" ? "grid grid-cols-1 gap-4 lg:grid-cols-[2fr_3fr]" : "grid grid-cols-1";
+
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+    <div className={outer}>
+      {/* fixed row height on the full page so it fits one screen; the stage list pages instead of growing */}
+      <div className={only ? "contents" : "grid grid-cols-1 gap-4 lg:h-[18.5rem] lg:grid-cols-12"}>
+        {!only && (
         <Card
+          icon={<TrendingUp />}
           title="Weekly Intake"
-          info="Plans submitted, reports requested, plans completed and plans rejected per week"
-          className="lg:col-span-2"
+          info="Plans submitted, reports requested, plans completed and plans rejected per week. Click a week to list its plans"
+          className="lg:col-span-7"
         >
           {/* lines float above the grid on a soft shadow for a 3D feel */}
-          <div className="min-h-[20rem] flex-1 [&_.recharts-line-curve]:[filter:drop-shadow(0_5px_3px_rgba(15,23,42,0.28))]">
+          <div className="min-h-[12rem] flex-1 cursor-pointer [&_.recharts-line-curve]:[filter:drop-shadow(0_5px_3px_rgba(15,23,42,0.28))]">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={flow} margin={{ top: 8, right: 16, left: -14, bottom: 0 }}>
+              <LineChart
+                data={flow}
+                margin={{ top: 8, right: 16, left: -14, bottom: 0 }}
+                onClick={(state: { activeTooltipIndex?: number } | null) => openWeek(state?.activeTooltipIndex)}
+              >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
                 <XAxis dataKey="week" tick={AXIS_TICK} tickMargin={8} minTickGap={16} />
                 <YAxis tick={AXIS_TICK} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(l) => `Week from ${l}`} />
-                <Legend iconType="plainline" verticalAlign="top" align="right" height={32} wrapperStyle={{ fontSize: 13 }} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  labelFormatter={(l, items) => `Week from ${l}${items?.some((x) => Number(x.value) > 0) ? " · click for its plans" : ""}`}
+                />
+                <Legend iconType="plainline" verticalAlign="top" align="right" height={32} wrapperStyle={{ fontSize: "0.875rem" }} />
                 <Line type="monotone" dataKey="Plans submitted" stroke={COLORS.amber} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                 <Line type="monotone" dataKey="Reports requested" stroke={COLORS.violet} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
                 <Line type="monotone" dataKey="Completed" stroke={COLORS.green} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
@@ -86,24 +114,27 @@ export default function TimelineRiskTab({
             </ResponsiveContainer>
           </div>
         </Card>
+        )}
 
-        <div ref={stagesRef} className={`scroll-mt-24 rounded-2xl ${glowCls("stages")}`}>
+        {show("stages") && (
+        <div className="min-h-0 rounded-2xl lg:col-span-5">
           <Card
+            icon={<Timer />}
             title="Sign-off Delay by Stage"
             info="Open sign-offs per stage, with average delay. Click a stage to list its plans"
             className="h-full"
           >
-            <ul className="space-y-1.5">
+            <ul className={dense ? "space-y-0.5" : "space-y-1.5"}>
               {stagePage.rows.map((s) => (
                 <li key={`${s.kind}-${s.stage}`}>
                   <button
                     type="button"
                     onClick={() => openStage(s)}
-                    className={`-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
+                    className={`-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 ${dense ? "py-1" : "py-1.5"} text-left transition hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
                       stageFocus?.stage === s.stage && stageFocus.kind === s.kind ? "bg-slate-100" : ""
                     }`}
                   >
-                    <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                    <div className={`${dense ? "mb-1" : "mb-1.5"} flex items-baseline justify-between gap-3`}>
                       <Tip tip={s.approvers.length ? `Approvers: ${s.approvers.join(", ")}` : "No approvers listed"} className="min-w-0 truncate text-[0.875rem]">
                         <span className="font-semibold text-slate-900">{s.stage}</span>
                         <span className="ml-1.5 text-slate-500">{s.kind === "Plan" ? "Test plan" : "Result report"}</span>
@@ -113,9 +144,9 @@ export default function TimelineRiskTab({
                         <span className="ml-1.5 text-slate-500">avg {s.avgDays}d</span>
                       </span>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-slate-100">
+                    <div className={`${dense ? "h-1.5" : "h-2"} w-full rounded-full bg-slate-100`}>
                       <div
-                        className="h-2 rounded-full"
+                        className={`${dense ? "h-1.5" : "h-2"} rounded-full`}
                         style={{ width: `${(s.count / maxStage) * 100}%`, background: s.kind === "Plan" ? COLORS.amber : COLORS.violet }}
                       />
                     </div>
@@ -127,11 +158,14 @@ export default function TimelineRiskTab({
             <Pager {...stagePage} noun="stages" />
           </Card>
         </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div ref={waitingRef} className={`scroll-mt-24 rounded-2xl ${glowCls("waiting")}`}>
+      <div className={only ? "contents" : "grid grid-cols-1 gap-4 xl:grid-cols-2"}>
+        {show("waiting") && (
+        <div className="rounded-2xl">
           <Card
+            icon={<ListOrdered />}
             title="Longest Sign-off Delay"
             info="Open sign-offs, longest delay first"
             className="h-full"
@@ -149,8 +183,21 @@ export default function TimelineRiskTab({
                   </Tip>
                 )}
                 <Tip
-                  tip={`Over the ${WAIT_TARGET_DAYS}-day target`}
-                  className="flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[0.875rem] font-semibold text-red-700"
+                  as={only || !overdue ? "span" : "button"}
+                  tip={`Over the ${WAIT_TARGET_DAYS}-day target${!only && overdue ? " · click to list them" : ""}`}
+                  onClick={
+                    only || !overdue
+                      ? undefined
+                      : () =>
+                          setListModal({
+                            title: `Waiting over ${WAIT_TARGET_DAYS} days${stageFocus ? ` · ${stageFocus.stage}` : ""}`,
+                            subtitle: `Open sign-offs past the ${WAIT_TARGET_DAYS}-day target, longest first. Click a plan for its full details`,
+                            pick: (p) => isOverdue(p) && atFocus(p),
+                          })
+                  }
+                  className={`flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[0.875rem] font-semibold text-red-700 ${
+                    !only && overdue ? "transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40" : ""
+                  }`}
                 >
                   <Hourglass className="h-4 w-4" />
                   {overdue} over {WAIT_TARGET_DAYS}d
@@ -180,20 +227,16 @@ export default function TimelineRiskTab({
                     const who = steps.find((s) => s.state === "current")?.approvers.join(", ");
                     return (
                       <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
-                        <td className={TD}>
-                          <div className="font-bold text-slate-900">
-                            <Tip tip={p.id}>{shortId(p.id)}</Tip>
-                          </div>
-                          <Truncate className="text-slate-500">{p.partName || p.name}</Truncate>
+                        <td className={td}>
+                          <PlanCell p={p} dense={dense} />
                         </td>
-                        <td className={TD}>
-                          <Truncate className="font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
-                          {who && <Truncate className="text-slate-500">{who}</Truncate>}
+                        <td className={td}>
+                          <StackCell main={p.stage ?? "—"} sub={who} dense={dense} />
                         </td>
-                        <td className={TD}>
+                        <td className={td}>
                           <StatusBadge phase={p.phase} />
                         </td>
-                        <td className={`${TD} text-right`}>
+                        <td className={`${td} text-right`}>
                           <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
                         </td>
                       </tr>
@@ -206,9 +249,12 @@ export default function TimelineRiskTab({
             <Pager {...queue} noun="sign-offs" />
           </Card>
         </div>
+        )}
 
-        <div ref={rejectedRef} className={`scroll-mt-24 rounded-2xl ${glowCls("rejected")}`}>
+        {show("rejected") && (
+        <div className="rounded-2xl">
           <Card
+            icon={<XCircle />}
             title="Rejected Test Plans & Reports"
             info="Rejected test plans and result reports, the stage that rejected them and the approver's reason"
             className="h-full"
@@ -240,22 +286,22 @@ export default function TimelineRiskTab({
                 <tbody>
                   {rejected.rows.map((p) => (
                     <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
-                      <td className={TD}>
-                        <div className="font-bold text-slate-900">
-                          <Tip tip={p.id}>{shortId(p.id)}</Tip>
-                        </div>
-                        <Truncate className="text-slate-500">{p.partName || p.name}</Truncate>
+                      <td className={td}>
+                        <PlanCell p={p} dense={dense} />
                       </td>
-                      <td className={TD}>
+                      <td className={td}>
                         <Truncate className="text-slate-700">{p.supplier || "—"}</Truncate>
                       </td>
-                      <td className={TD}>
-                        <Truncate className="font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
-                        <div className="text-slate-500">{p.rejection?.kind ?? "Test plan"}</div>
+                      <td className={td}>
+                        <StackCell
+                          main={p.stage ?? "—"}
+                          sub={dense ? (p.rejection?.kind === "Result report" ? "Report" : "Plan") : p.rejection?.kind ?? "Test plan"}
+                          dense={dense}
+                        />
                       </td>
-                      <td className={TD}>
+                      <td className={td}>
                         {p.rejection?.reason ? (
-                          <Tip as="div" tip={p.rejection.reason} className="line-clamp-2 text-slate-700">
+                          <Tip as="div" tip={p.rejection.reason} className={`${dense ? "truncate" : "line-clamp-2"} text-slate-700`}>
                             {p.rejection.reason}
                           </Tip>
                         ) : (
@@ -264,7 +310,7 @@ export default function TimelineRiskTab({
                           </Tip>
                         )}
                       </td>
-                      <td className={`${TD} text-right tabular-nums text-slate-700`}>{fmtDate(p.submittedAt)}</td>
+                      <td className={`${td} text-right tabular-nums text-slate-700`}>{fmtDate(p.submittedAt)}</td>
                     </tr>
                   ))}
                   {rejected.total === 0 && <EmptyRow cols={5}>No rejected test plans or reports</EmptyRow>}
@@ -274,7 +320,25 @@ export default function TimelineRiskTab({
             <Pager {...rejected} noun="plans" />
           </Card>
         </div>
+        )}
       </div>
+
+      {listModal && (
+        <Modal title={listModal.title} subtitle={listModal.subtitle} onClose={() => setListModal(null)} paused={planOpen}>
+          <PlanList view={listModal} plans={plans} onOpen={onOpen} />
+        </Modal>
+      )}
+
+      {stageModal && (
+        <Modal
+          title={`${stageModal.stage} · open sign-offs`}
+          subtitle={`${stageModal.kind === "Plan" ? "Test plans" : "Result reports"} waiting at this stage, longest first`}
+          onClose={() => setStageModal(null)}
+          paused={planOpen}
+        >
+          <TimelineRiskTab plans={plans} asOf={asOf} onOpen={onOpen} only="waiting" initialStage={stageModal} />
+        </Modal>
+      )}
     </div>
   );
 }

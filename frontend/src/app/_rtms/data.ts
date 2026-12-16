@@ -824,6 +824,59 @@ export function stageLoad(plans: TestPlan[]): StageLoad[] {
     .sort((a, b) => (a.kind === b.kind ? b.count - a.count : a.kind === "Plan" ? -1 : 1));
 }
 
+// Sign-off records per stage for the plans in view: approved there, waiting there now, rejected there.
+// Stages are listed in chain order (where they usually sit in a plan's sign-off sequence).
+export interface StageTally {
+  stage: string;
+  approved: number;
+  pending: number;
+  rejected: number;
+}
+
+export function stageTally(plans: TestPlan[], chain: "plan" | "report"): StageTally[] {
+  const out = new Map<string, StageTally & { pos: number }>();
+  for (const p of plans) {
+    const steps = chain === "plan" ? p.planSteps : p.report?.steps ?? [];
+    steps.forEach((s, i) => {
+      if (s.state === "pending") return; // not reached yet
+      const key = s.stage.trim().toLowerCase();
+      const t = out.get(key) ?? { stage: s.stage.trim(), approved: 0, pending: 0, rejected: 0, pos: i };
+      t.pos = Math.min(t.pos, i);
+      if (s.state === "approved") t.approved++;
+      else if (s.state === "current") t.pending++;
+      else t.rejected++;
+      out.set(key, t);
+    });
+  }
+  return [...out.values()].sort((a, b) => a.pos - b.pos || a.stage.localeCompare(b.stage)).map(({ stage, approved, pending, rejected }) => ({ stage, approved, pending, rejected }));
+}
+
+// The sign-off records behind one cell of the stage table: a chain, optionally one stage (any stage for
+// the Total row) and optionally one state (any reached state for a stage name). Matches stageTally.
+export interface StepFilter {
+  chain: "plan" | "report";
+  stage: string | null;
+  state: Exclude<StepState, "pending"> | null;
+}
+
+export function matchingSteps(p: TestPlan, f: StepFilter): Step[] {
+  const steps = f.chain === "plan" ? p.planSteps : p.report?.steps ?? [];
+  const key = f.stage?.trim().toLowerCase();
+  return steps.filter((s) => s.state !== "pending" && (!key || s.stage.trim().toLowerCase() === key) && (!f.state || s.state === f.state));
+}
+
+// Plans in one week of the Weekly Intake chart for one of its lines (same rules as weeklyFlow).
+export type FlowLine = "Plans submitted" | "Reports requested" | "Completed" | "Rejected";
+export const FLOW_LINES: FlowLine[] = ["Plans submitted", "Reports requested", "Completed", "Rejected"];
+
+export function inFlowWeek(p: TestPlan, line: FlowLine, from: number, to: number) {
+  const inWeek = (d: Date | null | undefined) => !!d && d.getTime() > from && d.getTime() <= to;
+  if (line === "Plans submitted") return inWeek(p.uploadedAt);
+  if (line === "Reports requested") return inWeek(p.report?.requestedAt);
+  if (line === "Completed") return p.phase === "Completed" && inWeek(p.report?.waitingSince);
+  return p.phase === "Rejected" && inWeek(p.rejection?.at ?? p.submittedAt);
+}
+
 // Week-long buckets ending at the range end (or the data date): at least 4, at most 26.
 function weekBuckets(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
   const end = range?.to ?? asOf.getTime();
@@ -841,16 +894,12 @@ function weekBuckets(plans: TestPlan[], asOf: Date, range?: { from: number | nul
 // Completed counts on the report's last sign-off; rejected on the rejection record, or on the
 // submission date when the export holds no rejection record.
 export function weeklyFlow(plans: TestPlan[], asOf: Date, range?: { from: number | null; to: number | null }) {
-  return weekBuckets(plans, asOf, range).map(({ from, to, week }) => {
-    const inWeek = (d: Date | null | undefined) => !!d && d.getTime() > from && d.getTime() <= to;
-    return {
-      week,
-      "Plans submitted": plans.filter((p) => inWeek(p.uploadedAt)).length,
-      "Reports requested": plans.filter((p) => inWeek(p.report?.requestedAt)).length,
-      Completed: plans.filter((p) => p.phase === "Completed" && inWeek(p.report?.waitingSince)).length,
-      Rejected: plans.filter((p) => p.phase === "Rejected" && inWeek(p.rejection?.at ?? p.submittedAt)).length,
-    };
-  });
+  return weekBuckets(plans, asOf, range).map(({ from, to, week }) => ({
+    week,
+    from,
+    to,
+    ...(Object.fromEntries(FLOW_LINES.map((line) => [line, plans.filter((p) => inFlowWeek(p, line, from, to)).length])) as Record<FlowLine, number>),
+  }));
 }
 
 export function fmtDate(d: Date | null | undefined) {

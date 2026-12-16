@@ -1,4 +1,4 @@
-import { LayoutGrid, TrendingUp, RotateCcw, RefreshCw, LogOut } from "lucide-react";
+import { BarChart3, LayoutGrid, TrendingUp, RotateCcw, RefreshCw, LogOut } from "lucide-react";
 import { DEFAULT_FILTERS, Filters, fmtDateTime } from "./data";
 import { FilterSelect, Option, Segmented } from "./controls";
 import DateRangePicker from "./DateRangePicker";
@@ -51,10 +51,15 @@ export default function TopBar({
   const dirty = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
-      <Segmented value={tab} onChange={setTab} items={TAB_ITEMS} />
-
-      <div className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
+    <header className="flex flex-wrap items-center gap-2">
+      <h1 className="mr-3 flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
+        <BarChart3 className="h-6 w-6 text-blue-700" />
+        Test Plan Tracking
+      </h1>
+      {/* the sidebar switches pages on wider screens */}
+      <div className="w-full md:hidden">
+        <Segmented value={tab} onChange={setTab} items={TAB_ITEMS} />
+      </div>
 
       <DateRangePicker value={filters.range} onChange={(range) => setFilters({ ...filters, range })} asOf={asOf} />
       <FilterSelect
@@ -83,7 +88,7 @@ export default function TopBar({
           tip={
             source === "live" ? `Loaded ${fmtDateTime(asOf)}` : `Exported ${fmtDateTime(asOf)}`
           }
-          className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-[0.875rem] font-semibold text-slate-700"
+          className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-[0.875rem] font-semibold text-slate-700"
         >
           <span className={`h-2 w-2 rounded-full ${source === "live" ? "bg-emerald-500" : "bg-slate-400"}`} />
           {source === "live"
@@ -96,7 +101,7 @@ export default function TopBar({
             tip="Reload from IOsense"
             onClick={onRefresh}
             aria-label="Reload from IOsense"
-            className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+            className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 md:hidden"
           >
             <RefreshCw className="h-4 w-4" />
           </Tip>
@@ -107,12 +112,12 @@ export default function TopBar({
             tip="Sign out of IOsense"
             onClick={onSignOut}
             aria-label="Sign out"
-            className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+            className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 md:hidden"
           >
             <LogOut className="h-4 w-4" />
           </Tip>
         )}
       </div>
-    </div>
+    </header>
   );
 }

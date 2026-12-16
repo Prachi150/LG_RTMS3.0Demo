@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { TestPlan, fmtDate, isOverdue, progressOf, waitingQueue } from "./data";
 import { KpiId } from "./KpiCards";
@@ -9,26 +9,32 @@ type QueueFilter = "all" | "plans" | "reports";
 
 const PAGE = 6;
 
-// Shared right-hand panel used by the overview and the category dashboard.
+// Which tab (and queue filter) a KPI card opens the panel on.
+const OPEN_ON: Partial<Record<KpiId, { m: PanelMode; q?: QueueFilter }>> = {
+  planApproval: { m: "queue", q: "plans" },
+  reportApproval: { m: "queue", q: "reports" },
+  avgWait: { m: "queue", q: "all" },
+  testing: { m: "testing" },
+  completed: { m: "completed" },
+  rejected: { m: "rejected" },
+};
+
+// Plans by lifecycle status, in tabs. Opened from a KPI card (in a modal) on the overview and category pages.
 export default function StatusPanel({
   plans,
   activeKpi,
-  selectNonce = 0,
   onOpen,
   onClose,
   className = "",
 }: {
   plans: TestPlan[];
-  activeKpi?: KpiId | null;
-  selectNonce?: number;
+  activeKpi?: KpiId | null; // the card that opened the panel; picks the starting tab
   onOpen: (p: TestPlan) => void;
   onClose?: () => void; // shown as an × beside the tabs
   className?: string;
 }) {
-  const [mode, setMode] = useState<PanelMode>("queue");
-  const [queueFilter, setQueueFilter] = useState<QueueFilter>("all");
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [glow, setGlow] = useState(false);
+  const [mode, setMode] = useState<PanelMode>(() => (activeKpi && OPEN_ON[activeKpi]?.m) || "queue");
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>(() => (activeKpi && OPEN_ON[activeKpi]?.q) || "all");
 
   const queue = waitingQueue(plans);
   const panelQueue =
@@ -48,26 +54,6 @@ export default function StatusPanel({
   const paged = usePaged(lists[mode], PAGE);
   const { setPage } = paged;
   useEffect(() => setPage(0), [mode, queueFilter, setPage]);
-
-  useEffect(() => {
-    if (!activeKpi) return;
-    const sync: Partial<Record<KpiId, { m: PanelMode; q?: QueueFilter }>> = {
-      planApproval: { m: "queue", q: "plans" },
-      reportApproval: { m: "queue", q: "reports" },
-      avgWait: { m: "queue", q: "all" },
-      testing: { m: "testing" },
-      completed: { m: "completed" },
-      rejected: { m: "rejected" },
-    };
-    const s = sync[activeKpi];
-    if (!s) return;
-    setMode(s.m);
-    if (s.q) setQueueFilter(s.q);
-    panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    setGlow(true);
-    const t = setTimeout(() => setGlow(false), 1600);
-    return () => clearTimeout(t);
-  }, [activeKpi, selectNonce]);
 
   const panelTabs: { id: PanelMode; label: string; short?: string; count: number; tip: string }[] = [
     { id: "queue", label: "Sign-off Queue", short: "Sign-off", count: queue.length, tip: "Waiting for sign-off, longest first" },
@@ -120,7 +106,7 @@ export default function StatusPanel({
   };
 
   return (
-    <div ref={panelRef} className={`rounded-2xl ${glow ? "ring-2 ring-slate-900 ring-offset-2 transition" : "transition"} ${className}`}>
+    <div className={`rounded-2xl ${className}`}>
       <Card className="h-full">
         {/* one row: full labels when the panel is wide, "Sign-off" and smaller text when it is narrow;
             on phones a 2×2 grid with each count under its label, so no tab spills out of its pill */}

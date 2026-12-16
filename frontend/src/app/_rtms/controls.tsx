@@ -21,7 +21,7 @@ export function usePopover() {
 }
 
 export const TRIGGER =
-  "flex h-9 items-center gap-2 rounded-lg border bg-white px-3 text-[0.875rem] text-slate-700 transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40";
+  "flex h-9 items-center gap-2 rounded-lg border bg-white px-3 text-[0.875rem] text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40";
 export const PANEL = "absolute left-0 top-full z-30 mt-1.5 rounded-xl border border-slate-200 bg-white shadow-[0_12px_32px_rgba(15,23,42,0.14)]";
 
 export interface Option {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, RotateCcw } from "lucide-react";
+import { ArrowLeft, ListChecks, RotateCcw } from "lucide-react";
 import {
   TestPlan,
   applyFilters,
@@ -17,20 +17,15 @@ import {
   progressOf,
   stageOptions,
 } from "./data";
-import { Card, EmptyRow, Pager, ProgressBar, StatusBadge, TD, TH, Tip, TR, Truncate, WaitPill, shortId, testsTip, usePaged } from "./ui";
-import KpiCards, { KpiId, PANEL_KPIS } from "./KpiCards";
+import { Card, EmptyRow, Pager, PlanCell, ProgressBar, StatusBadge, TD_DENSE, TH, Tip, TR, Truncate, WaitPill, testsTip, usePaged } from "./ui";
+import KpiCards, { KpiId } from "./KpiCards";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import InsightsBar from "./InsightsBar";
-import StatusPanel from "./StatusPanel";
+import DetailModal, { DetailView } from "./DetailModal";
 import { TAB_ITEMS, Tab } from "./TopBar";
 import { FilterSelect, Segmented } from "./controls";
 import DateRangePicker from "./DateRangePicker";
-
-const KPI_FOCUS: Partial<Record<KpiId, RiskFocus>> = {
-  overdue: "waiting",
-  avgWait: "stages",
-  rejected: "rejected",
-};
+import CategoryIcon from "./CategoryIcon";
 
 export default function CategoryDashboard({
   allPlans,
@@ -42,6 +37,7 @@ export default function CategoryDashboard({
   range: initialRange,
   onBack,
   onOpen,
+  planOpen = false,
 }: {
   allPlans: TestPlan[];
   asOf: Date;
@@ -52,11 +48,10 @@ export default function CategoryDashboard({
   range: DateRange;
   onBack: () => void;
   onOpen: (p: TestPlan) => void;
+  planOpen?: boolean; // the plan drawer is open over the modal
 }) {
   const [tab, setTab] = useState<Tab>("status");
-  const [activeKpi, setActiveKpi] = useState<KpiId | null>(null);
-  const [riskFocus, setRiskFocus] = useState<RiskFocus>(null);
-  const [focusNonce, setFocusNonce] = useState(0);
+  const [detail, setDetail] = useState<DetailView | null>(null);
 
   // category is locked; the manager can filter within it (seeded from the overview)
   const [supplierF, setSupplierF] = useState<Filters["supplier"]>(supplier);
@@ -78,42 +73,30 @@ export default function CategoryDashboard({
   const kpis = computeKpis(plans, asOf);
   const filtersActive = planTypeF.length < PLAN_TYPES.length || supplierF.length > 0 || stageF.length > 0 || range.preset !== DEFAULT_FILTERS.range.preset;
 
-  const focusRisk = (focus: RiskFocus) => {
-    if (!focus) return;
-    setTab("timeline");
-    setRiskFocus(focus);
-    setFocusNonce((n) => n + 1);
-  };
-
-  const onSelectKpi = (id: KpiId) => {
-    setActiveKpi(id);
-    const focus = KPI_FOCUS[id] ?? null;
-    if (focus) focusRisk(focus);
-    else {
-      setTab("status");
-      setFocusNonce((n) => n + 1);
-    }
-  };
+  // KPI cards and recommendations open their list in a modal; the page itself never moves
+  const focusRisk = (focus: RiskFocus) => focus && setDetail({ kind: "focus", focus });
+  const onSelectKpi = (kpi: KpiId) => setDetail({ kind: "kpi", kpi });
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <button
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Tip
+          as="button"
+          tip="Back to all categories"
           onClick={onBack}
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[0.875rem] font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+          aria-label="All categories"
+          className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:bg-slate-50"
         >
           <ArrowLeft className="h-4 w-4" />
-          All categories
-        </button>
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">{category}</h2>
-          <p className="text-[0.875rem] text-slate-500">{plans.length} test plans</p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
+        </Tip>
+        <h2 className="mr-3 flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
+          <CategoryIcon category={category} className="h-6 w-6 text-blue-700" />
+          {category}
+          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+            {plans.length} {plans.length === 1 ? "plan" : "plans"}
+          </span>
+        </h2>
         <Segmented value={tab} onChange={setTab} items={TAB_ITEMS} />
-        <div className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
         <DateRangePicker value={range} onChange={setRange} asOf={asOf} />
         <FilterSelect noAll label="Plan Type" value={planTypeF} options={planTypeOptions(inCategory)} onChange={setPlanTypeF} />
         <FilterSelect label="Supplier" value={supplierF} options={countOptions(inCategory, (p) => p.supplier)} onChange={setSupplierF} />
@@ -138,16 +121,13 @@ export default function CategoryDashboard({
 
       <InsightsBar plans={plans} asOf={asOf} onFocus={focusRisk} />
 
-      <KpiCards kpis={kpis} active={activeKpi} onSelect={onSelectKpi} />
+      <KpiCards kpis={kpis} active={detail?.kind === "kpi" ? detail.kpi : null} onSelect={onSelectKpi} />
 
       {tab === "timeline" ? (
-        <TimelineRiskTab plans={plans} asOf={asOf} range={range} onOpen={onOpen} focus={riskFocus} focusNonce={focusNonce} />
+        <TimelineRiskTab plans={plans} asOf={asOf} range={range} onOpen={onOpen} planOpen={planOpen} />
       ) : (
-        <div className="space-y-5">
-          {activeKpi && PANEL_KPIS.includes(activeKpi) && (
-            <StatusPanel plans={plans} activeKpi={activeKpi} selectNonce={focusNonce} onOpen={onOpen} onClose={() => setActiveKpi(null)} />
-          )}
-          <Card title={`${category} — all test plans`} info="Click a row for full details">
+        <div className="space-y-4">
+          <Card icon={<ListChecks />} title={`${category} — all test plans`} info="Click a row for full details">
             <div className="-mx-1 overflow-x-auto">
               <table className="w-full min-w-[760px] table-fixed text-left text-[0.875rem]">
                 <colgroup>
@@ -174,39 +154,36 @@ export default function CategoryDashboard({
                     const open = p.phase === "Plan Approval" || p.phase === "Report Approval";
                     return (
                       <tr key={p.id} tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === "Enter" && onOpen(p)} className={TR}>
-                        <td className={TD}>
-                          <div className="font-bold text-slate-900">
-                            <Tip tip={p.id}>{shortId(p.id)}</Tip>
-                          </div>
-                          <Truncate className="text-slate-500">{p.partName || p.name}</Truncate>
+                        <td className={TD_DENSE}>
+                          <PlanCell p={p} dense />
                         </td>
-                        <td className={TD}>
+                        <td className={TD_DENSE}>
                           <Truncate className="text-slate-700">{p.supplier || "—"}</Truncate>
                         </td>
-                        <td className={TD}>
-                          <Truncate className="font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
-                          {open && p.waitingDays !== null && (
-                            <div className="mt-1">
-                              <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />
-                            </div>
-                          )}
+                        <td className={TD_DENSE}>
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Truncate className="min-w-0 font-semibold text-slate-800">{p.stage ?? "—"}</Truncate>
+                            {open && p.waitingDays !== null && <WaitPill days={p.waitingDays} overdue={isOverdue(p)} />}
+                          </div>
                         </td>
-                        <td className={TD}>
+                        <td className={TD_DENSE}>
                           {pr.total === null && pr.done === 0 ? (
                             <Tip tip="No test count, none done" className="text-slate-400">
                               —
                             </Tip>
                           ) : (
-                            <Tip as="div" tip={testsTip(pr)} className="w-20">
-                              <ProgressBar value={pr.pct ?? 0} />
+                            <Tip as="div" tip={testsTip(pr)} className="flex items-center gap-2">
+                              <span className="w-14 shrink-0">
+                                <ProgressBar value={pr.pct ?? 0} />
+                              </span>
                               <span className="text-xs tabular-nums text-slate-500">
                                 {pr.done}/{pr.total ?? "?"}
                               </span>
                             </Tip>
                           )}
                         </td>
-                        <td className={`${TD} tabular-nums text-slate-700`}>{fmtDate(p.submittedAt)}</td>
-                        <td className={TD}>
+                        <td className={`${TD_DENSE} tabular-nums text-slate-700`}>{fmtDate(p.submittedAt)}</td>
+                        <td className={TD_DENSE}>
                           <StatusBadge phase={p.phase} />
                         </td>
                       </tr>
@@ -222,8 +199,11 @@ export default function CategoryDashboard({
             </div>
             <Pager {...table} noun="plans" />
           </Card>
-
         </div>
+      )}
+
+      {detail && (
+        <DetailModal view={detail} plans={plans} asOf={asOf} onOpen={onOpen} onClose={() => setDetail(null)} paused={planOpen} />
       )}
     </div>
   );

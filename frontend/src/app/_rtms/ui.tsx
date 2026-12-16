@@ -47,8 +47,9 @@ export function Bar3D({ x = 0, y = 0, width = 0, height = 0, fill = COLORS.muted
   );
 }
 
-export const AXIS_TICK = { fontSize: 12, fill: COLORS.muted };
-export const TOOLTIP_STYLE = { borderRadius: 10, border: "1px solid #e2e8f0", fontSize: 13, boxShadow: "0 4px 16px rgba(15,23,42,0.08)" };
+// chart text in rem so it shrinks and grows with the rest of the page (see useFitToScreen)
+export const AXIS_TICK = { fontSize: "0.8125rem", fill: COLORS.muted };
+export const TOOLTIP_STYLE = { borderRadius: 10, border: "1px solid #e2e8f0", fontSize: "0.875rem", boxShadow: "0 4px 16px rgba(15,23,42,0.08)" };
 
 // Once a tooltip has shown, the next one opens straight away, so running the pointer along a row reads each one.
 let lastHidden = 0;
@@ -177,10 +178,12 @@ export function Card({
   info,
   subtitle,
   right,
+  icon,
 }: {
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
+  icon?: React.ReactNode; // shown before the title, in the accent blue
   title?: string;
   info?: React.ReactNode;
   subtitle?: string;
@@ -194,7 +197,8 @@ export function Card({
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0">
             {title && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
+                {icon && <span className="text-blue-700 [&>svg]:h-5 [&>svg]:w-5">{icon}</span>}
                 <h3 className="text-base font-bold text-slate-900">{title}</h3>
                 {info && <InfoTip tip={info} label={`About ${title}`} />}
               </div>
@@ -327,6 +331,47 @@ export function Pager({
 // Shared table chrome so every list on the dashboard reads the same way.
 export const TH = "px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 first:rounded-l-lg first:pl-4 last:rounded-r-lg last:pr-4";
 export const TD = "px-3 py-3 align-middle first:pl-4 last:pr-4";
+// one-line rows for pages that must fit one screen
+export const TD_DENSE = "px-3 py-2 align-middle first:pl-4 last:pr-4";
+
+// Plan id (full id on hover) with its part: two lines, or one line when dense.
+export function PlanCell({ p, dense = false }: { p: { id: string; partName: string; name: string }; dense?: boolean }) {
+  const part = p.partName || p.name;
+  if (dense)
+    return (
+      <div className="flex min-w-0 items-baseline gap-2">
+        <Tip tip={p.id} className="shrink-0 font-bold text-slate-900">
+          {shortId(p.id)}
+        </Tip>
+        <Truncate className="min-w-0 text-slate-500">{part}</Truncate>
+      </div>
+    );
+  return (
+    <>
+      <div className="font-bold text-slate-900">
+        <Tip tip={p.id}>{shortId(p.id)}</Tip>
+      </div>
+      <Truncate className="text-slate-500">{part}</Truncate>
+    </>
+  );
+}
+
+// A bold value with a muted detail: under it, or after it on the same line when dense.
+export function StackCell({ main, sub, dense = false }: { main: string; sub?: string; dense?: boolean }) {
+  if (dense)
+    return (
+      <div className="flex min-w-0 items-baseline gap-1.5">
+        <Truncate className="max-w-[65%] shrink-0 font-semibold text-slate-800">{main}</Truncate>
+        {sub && <Truncate className="min-w-0 text-slate-500">{`· ${sub}`}</Truncate>}
+      </div>
+    );
+  return (
+    <>
+      <Truncate className="font-semibold text-slate-800">{main}</Truncate>
+      {sub && <Truncate className="text-slate-500">{sub}</Truncate>}
+    </>
+  );
+}
 export const TR = "cursor-pointer border-b border-slate-100 transition last:border-0 hover:bg-slate-50 focus-visible:bg-blue-50/50 focus-visible:outline-none";
 
 export function EmptyRow({ cols, children }: { cols: number; children: React.ReactNode }) {

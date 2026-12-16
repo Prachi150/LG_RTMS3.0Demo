@@ -8,13 +8,23 @@ import {
   ResponsiveContainer,
   LabelList,
 } from "recharts";
-import { ChevronRight } from "lucide-react";
-import { TestPlan, PHASES, plansByCategory, WAIT_TARGET_DAYS } from "./data";
-import { KpiId, PANEL_KPIS } from "./KpiCards";
-import StatusPanel from "./StatusPanel";
+import { BarChart3, ChevronRight, LayoutGrid } from "lucide-react";
+import { TestPlan, PHASES, Phase, isOverdue, isWaiting, plansByCategory, WAIT_TARGET_DAYS } from "./data";
+import { ListView } from "./PlanList";
+import StageApprovals from "./StageApprovals";
+import CategoryIcon from "./CategoryIcon";
+import { RecommendationsCard } from "./InsightsBar";
+import { RiskFocus } from "./TimelineRiskTab";
 import { AXIS_TICK, Bar3D, Card, COLORS, PHASE_COLOR, Pager, Tip, TOOLTIP_STYLE, Truncate, usePaged } from "./ui";
 
-const OVERALL = "\u0000overall"; // the overall bar's key; cannot collide with a category name
+const OVERALL = "\u0000overall";
+const PHASE_LIST: Record<Phase, string> = {
+  "Plan Approval": "Test plans waiting for plan sign-off",
+  Testing: "Approved test plans being tested",
+  "Report Approval": "Result reports waiting for sign-off",
+  Completed: "Test plans with the result report signed off",
+  Rejected: "Rejected test plans and result reports",
+}; // the overall bar's key; cannot collide with a category name
 
 type LabelProps = { x?: number | string; y?: number | string; width?: number | string; height?: number | string; value?: number | string; index?: number };
 const num = (v: number | string | undefined) => Number(v ?? 0);
@@ -56,7 +66,7 @@ function SegmentCount({ x, y, width, height, value }: LabelProps) {
       y={num(y) + num(height) / 2}
       textAnchor="middle"
       dominantBaseline="central"
-      fontSize={12}
+      fontSize="0.8125rem"
       fontWeight={700}
       fill="#fff"
       pointerEvents="none"
@@ -68,35 +78,50 @@ function SegmentCount({ x, y, width, height, value }: LabelProps) {
 
 export default function TestStatusTab({
   plans,
+  asOf,
+  onFocus,
+  onViewAll,
   listedCategories = [],
   onOpenCategory,
-  onClosePanel,
-  onOpen,
-  activeKpi,
-  selectNonce = 0,
+  onList,
 }: {
   plans: TestPlan[];
+  asOf: Date;
+  onFocus: (f: RiskFocus) => void; // a recommendation opens its view in Approvals & Ageing
+  onViewAll: () => void;
   listedCategories?: string[]; // shown even with no plans in view
   onOpenCategory: (c: string) => void;
-  onClosePanel: () => void;
-  onOpen: (p: TestPlan) => void;
-  activeKpi?: KpiId | null;
-  selectNonce?: number;
+  onList: (v: ListView) => void; // the plans behind a number, in a modal
 }) {
   const byCat = plansByCategory(plans, listedCategories);
   // the overall bar sits first, beside the category-wise ones
   const overall = { ...plansByCategory(plans.map((p) => ({ ...p, category: OVERALL })))[0], short: "Overall" };
   const bars = plans.length ? [overall, ...byCat] : byCat;
   const cats = usePaged([...byCat].sort((a, b) => b.total - a.total), 6);
-  // the status panel only opens from a KPI card that lists its plans
-  const showPanel = !!activeKpi && PANEL_KPIS.includes(activeKpi);
+  // a category tile's figures, each opening its plans
+  const tileStats = (category: string) => [
+    { key: "waiting", label: "in sign-off", tip: "Waiting for sign-off", pick: (p: TestPlan) => p.category === category && isWaiting(p) },
+    { key: "Testing", label: "testing", tip: "Approved, being tested", pick: (p: TestPlan) => p.category === category && p.phase === "Testing" },
+    {
+      key: "overdue",
+      label: `waiting > ${WAIT_TARGET_DAYS}d`,
+      tip: `Sign-offs waiting over ${WAIT_TARGET_DAYS} days`,
+      pick: (p: TestPlan) => p.category === category && isOverdue(p),
+    },
+  ] as const;
+  const openPhase = (category: string, phase: Phase) =>
+    onList({
+      title: `${category === OVERALL ? "All categories" : category} · ${phase}`,
+      subtitle: `${PHASE_LIST[phase]}, all categories. Click a plan for its full details`,
+      pick: (p) => p.phase === phase && (category === OVERALL || p.category === category),
+    });
   // total above each bar, clear of the 3D top face
   const BarTotal = ({ x, y, width, index }: LabelProps) => {
     const total = bars[index ?? -1]?.total;
     if (!total) return null;
     const d = Math.min(9, num(width) * 0.3);
     return (
-      <text x={num(x) + num(width) / 2 + d / 2} y={num(y) - d - 6} textAnchor="middle" fontSize={13} fontWeight={700} fill={COLORS.ink} pointerEvents="none">
+      <text x={num(x) + num(width) / 2 + d / 2} y={num(y) - d - 6} textAnchor="middle" fontSize="0.875rem" fontWeight={700} fill={COLORS.ink} pointerEvents="none">
         {total}
       </text>
     );
@@ -104,15 +129,30 @@ export default function TestStatusTab({
 
   return (
     <div className="space-y-4">
-      {showPanel && (
-        <StatusPanel plans={plans} activeKpi={activeKpi} selectNonce={selectNonce} onOpen={onOpen} onClose={onClosePanel} />
-      )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card title="Plans by Category" info="Overall and per category, split by phase. Click a category bar to open it">
-          <div className="min-h-[17.5rem] flex-1">
+      {/* row 1: chart beside the sign-off stage table; fixed height so the table scrolls rather than stretching the row */}
+      <div className="grid grid-cols-1 gap-4 lg:h-[22.75rem] lg:grid-cols-12">
+        <Card
+          className="lg:col-span-7"
+          icon={<BarChart3 />}
+          title="Plans by Category"
+          info="Overall and per category, split by phase. Click a category bar to open that category, or a segment of the Overall bar to list its plans"
+          right={
+            // what the colours mean; the number above a bar is its total, the numbers inside are per phase
+            <div className="flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 pt-1 text-xs text-slate-600">
+              {PHASES.map((ph) => (
+                <span key={ph} className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: PHASE_COLOR[ph] }} />
+                  {ph}
+                </span>
+              ))}
+              <span className="text-slate-400">· number on top = total plans</span>
+            </div>
+          }
+        >
+          <div className="min-h-[15rem] flex-1">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={bars} margin={{ top: 28, right: 14, left: -14, bottom: 0 }}>
+              <BarChart data={bars} margin={{ top: 24, right: 14, left: -14, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
                 {/* tilted + truncated so long category names don't overlap; the tooltip shows the full name */}
                 <XAxis
@@ -121,7 +161,7 @@ export default function TestStatusTab({
                   interval={0}
                   angle={-35}
                   textAnchor="end"
-                  height={60}
+                  height={52}
                   tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 9)}…` : v)}
                 />
                 <YAxis tick={AXIS_TICK} allowDecimals={false} />
@@ -136,7 +176,8 @@ export default function TestStatusTab({
                     cursor="pointer"
                     onClick={(d: { payload?: { category?: string } }) => {
                       const c = d.payload?.category;
-                      if (c && c !== OVERALL) onOpenCategory(c);
+                      if (c === OVERALL) openPhase(c, ph);
+                      else if (c) onOpenCategory(c);
                     }}
                   >
                     <LabelList dataKey={ph} content={<SegmentCount />} />
@@ -146,65 +187,80 @@ export default function TestStatusTab({
               </BarChart>
             </ResponsiveContainer>
           </div>
-          {/* what the colours mean; the number above a bar is its total, the numbers inside are per phase */}
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-600">
-            {PHASES.map((ph) => (
-              <span key={ph} className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: PHASE_COLOR[ph] }} />
-                {ph}
-              </span>
-            ))}
-            <span className="text-slate-400">· number on top = total plans</span>
-          </div>
         </Card>
 
-        <Card title="Category Overview" info="Click a tile to open that category">
-          {/* tiles share the panel's height (it matches the chart beside it); an odd last tile spans both columns */}
-          <div className="grid flex-1 auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2">
-            {cats.rows.map((c, i) => {
-              const wide = i === cats.rows.length - 1 && cats.rows.length % 2 === 1;
-              return (
-                <button
-                  key={c.category}
-                  onClick={() => onOpenCategory(c.category)}
-                  className={`group flex flex-col items-stretch rounded-xl border border-slate-200 p-4 text-left transition hover:border-slate-300 hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
-                    wide ? "sm:col-span-2" : ""
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
+        <div className="min-h-0 lg:col-span-5 [&>*]:h-full">
+          <StageApprovals plans={plans} onList={onList} />
+        </div>
+      </div>
+
+      {/* row 2: category tiles beside the AI recommendations */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Card
+          className="lg:col-span-8"
+          icon={<LayoutGrid />}
+          title="Category Overview"
+          info="Click a tile to open that category, or one of its numbers to list those plans"
+        >
+          <div className="grid flex-1 auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {cats.rows.map((c) => (
+              // a click anywhere on the tile opens the category (the "N plans" pill is its keyboard button);
+              // each number opens just its plans instead
+              <div
+                key={c.category}
+                onClick={() => onOpenCategory(c.category)}
+                className="group flex cursor-pointer flex-col items-stretch rounded-xl border border-slate-200 p-3.5 text-left transition hover:border-blue-200 hover:bg-blue-50/30"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <CategoryIcon category={c.category} className="h-5 w-5 shrink-0 text-blue-700" />
                     <Truncate className="text-[1rem] font-bold text-slate-900">{c.category}</Truncate>
-                    <span className="flex shrink-0 items-center gap-1 text-[0.875rem] text-slate-500">
-                      {c.total} {c.total === 1 ? "plan" : "plans"}
-                      {c.mp > 0 && (
-                        <Tip tip="Plans with an LG_MP_ ID">· {c.mp} MP</Tip>
-                      )}
-                      <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-700" />
-                    </span>
-                  </div>
-                  {/* on the wide tile, keep the stat columns under the half-width tiles' columns */}
-                  <div className={`mt-auto grid grid-cols-3 gap-2 pt-3 ${wide ? "sm:w-[calc(50%-23px)]" : ""}`}>
-                    <Tip as="div" tip="Waiting for sign-off">
-                      <div className="text-xl font-bold tabular-nums text-slate-900">{c.waiting}</div>
-                      <div className="text-xs text-slate-500">in sign-off</div>
-                    </Tip>
-                    <Tip as="div" tip="Approved, being tested">
-                      <div className="text-xl font-bold tabular-nums text-slate-900">{c.Testing}</div>
-                      <div className="text-xs text-slate-500">testing</div>
-                    </Tip>
-                    <Tip as="div" tip={`Sign-offs waiting over ${WAIT_TARGET_DAYS} days`}>
-                      <div className={`text-xl font-bold tabular-nums ${c.overdue ? "text-red-600" : "text-slate-900"}`}>{c.overdue}</div>
-                      <div className="text-xs text-slate-500">waiting &gt; {WAIT_TARGET_DAYS}d</div>
-                    </Tip>
-                  </div>
-                </button>
-              );
-            })}
+                  </span>
+                  <Tip
+                    as="button"
+                    tip={c.mp > 0 ? `Open ${c.category} · ${c.mp} of them MP plans` : `Open ${c.category}`}
+                    className="flex shrink-0 items-center gap-0.5 rounded-full bg-blue-50 py-0.5 pl-2.5 pr-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                  >
+                    {c.total} {c.total === 1 ? "plan" : "plans"}
+                    <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                  </Tip>
+                </div>
+                <div className="mt-auto grid grid-cols-3 gap-2 pt-3">
+                  {tileStats(c.category).map((st) => {
+                    const n = c[st.key];
+                    const red = st.key === "overdue" && n > 0;
+                    return (
+                      <Tip
+                        key={st.key}
+                        as="button"
+                        tip={n ? `${st.tip} · click to see ${n === 1 ? "it" : `these ${n}`}` : st.tip}
+                        onClick={(e) => {
+                          if (!n) return; // nothing to list: the click opens the category like the rest of the tile
+                          e.stopPropagation();
+                          onList({ title: `${c.category} · ${st.label}`, subtitle: `${st.tip}. Click a plan for its full details`, pick: st.pick });
+                        }}
+                        className="-m-1.5 rounded-lg p-1.5 text-left transition hover:bg-white hover:shadow-[0_1px_3px_rgba(15,23,42,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                      >
+                        <div className={`text-xl font-bold tabular-nums ${red ? "text-red-600" : "text-slate-900"} ${n ? "underline decoration-dotted decoration-2 underline-offset-4 " + (red ? "decoration-red-300" : "decoration-slate-300") : ""}`}>
+                          {n}
+                        </div>
+                        <div className="text-xs text-slate-500">{st.label}</div>
+                      </Tip>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
             {byCat.length === 0 && (
               <div className="col-span-full py-14 text-center text-sm text-slate-500">No test plans match the current filters</div>
             )}
           </div>
-          <Pager {...cats} noun="categories" />
+          {cats.pages > 1 && <Pager {...cats} noun="categories" />}
         </Card>
+
+        <div className="lg:col-span-4 [&>*]:h-full">
+          <RecommendationsCard plans={plans} asOf={asOf} onFocus={onFocus} onViewAll={onViewAll} />
+        </div>
       </div>
     </div>
   );

@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Info, Loader2 } from "lucide-react";
 import TopBar, { Tab } from "./TopBar";
-import InsightsBar from "./InsightsBar";
+import Sidebar from "./Sidebar";
 import KpiCards, { KpiId } from "./KpiCards";
 import TestStatusTab from "./TestStatusTab";
 import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
+import DetailModal, { DetailView } from "./DetailModal";
+import { useFitToScreen } from "./useFitToScreen";
 import {
   applyFilters,
   buildDataset,
@@ -29,12 +31,6 @@ import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
 import SignIn from "./SignIn";
 
-const KPI_FOCUS: Partial<Record<KpiId, RiskFocus>> = {
-  overdue: "waiting",
-  avgWait: "stages",
-  rejected: "rejected",
-};
-
 type Load =
   | { status: "loading" }
   | { status: "signin"; message?: string }
@@ -48,10 +44,8 @@ export default function RtmsApp() {
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<Tab>("status");
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [activeKpi, setActiveKpi] = useState<KpiId | null>(null);
+  const [detail, setDetail] = useState<DetailView | null>(null);
   const [openCategory, setOpenCategory] = useState<string | null>(null);
-  const [riskFocus, setRiskFocus] = useState<RiskFocus>(null);
-  const [focusNonce, setFocusNonce] = useState(0);
   const [openPlan, setOpenPlan] = useState<TestPlan | null>(null);
 
   useEffect(() => {
@@ -112,31 +106,43 @@ export default function RtmsApp() {
   );
   const kpis = useMemo(() => computeKpis(plans, asOf), [plans, asOf]);
   const closePlan = useCallback(() => setOpenPlan(null), []);
+  const closeDetail = useCallback(() => setDetail(null), []);
+  // every page fits one screen, whatever the window size, zoom level or amount of data
+  const mainRef = useRef<HTMLElement>(null);
+  useFitToScreen(!!data, mainRef);
   const reload = useCallback(() => {
     setLoad({ status: "loading" });
     setAttempt((n) => n + 1);
   }, []);
 
-  const focusRisk = (focus: RiskFocus) => {
-    if (!focus) return;
-    setTab("timeline");
-    setRiskFocus(focus);
-    setFocusNonce((n) => n + 1);
-  };
+  const signOut =
+    IOSENSE.dataSource === "live"
+      ? () => {
+          clearToken();
+          setLoad({ status: "signin" });
+        }
+      : undefined;
 
-  const onSelectKpi = (id: KpiId) => {
-    setActiveKpi(id);
-    const focus = KPI_FOCUS[id] ?? null;
-    if (focus) focusRisk(focus);
-    else {
-      setTab("status");
-      setFocusNonce((n) => n + 1); // re-trigger the status panel scroll/glow
-    }
-  };
+  // KPI cards and recommendations open their list in a modal; the page itself never moves
+  const focusRisk = (focus: RiskFocus) => focus && setDetail({ kind: "focus", focus });
+  const onSelectKpi = (kpi: KpiId) => setDetail({ kind: "kpi", kpi });
 
   return (
-    <div className="min-h-screen bg-[var(--background)]">
-      <main className="space-y-4 px-4 py-4 sm:px-6">
+    <div className="flex min-h-screen bg-[var(--background)]">
+      {data && (
+        <Sidebar
+          tab={tab}
+          category={openCategory}
+          onTab={(t) => {
+            setOpenCategory(null);
+            setTab(t);
+          }}
+          onCategory={setOpenCategory}
+          onRefresh={data.source === "live" ? reload : undefined}
+          onSignOut={signOut}
+        />
+      )}
+      <main ref={mainRef} className="min-w-0 flex-1 space-y-4 px-4 py-4 sm:px-6">
         {load.status === "loading" && (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-24 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -201,6 +207,7 @@ export default function RtmsApp() {
         {data &&
           (openCategory ? (
             <CategoryDashboard
+              key={openCategory} // fresh filters when the sidebar switches category
               allPlans={all}
               asOf={asOf}
               knownStages={data.knownStages}
@@ -210,6 +217,7 @@ export default function RtmsApp() {
               range={filters.range}
               onBack={() => setOpenCategory(null)}
               onOpen={setOpenPlan}
+              planOpen={!!openPlan}
             />
           ) : (
             <>
@@ -228,29 +236,20 @@ export default function RtmsApp() {
                 asOf={asOf}
                 source={data.source}
                 onRefresh={data.source === "live" ? reload : undefined}
-                onSignOut={
-                  IOSENSE.dataSource === "live"
-                    ? () => {
-                        clearToken();
-                        setLoad({ status: "signin" });
-                      }
-                    : undefined
-                }
+                onSignOut={signOut}
               />
 
-              <InsightsBar plans={plans} asOf={asOf} onFocus={focusRisk} />
-
-              <KpiCards kpis={kpis} active={activeKpi} onSelect={onSelectKpi} />
+              <KpiCards kpis={kpis} active={detail?.kind === "kpi" ? detail.kpi : null} onSelect={onSelectKpi} />
 
               {tab === "status" ? (
                 <TestStatusTab
                   plans={plans}
+                  asOf={asOf}
+                  onFocus={focusRisk}
+                  onViewAll={() => setTab("timeline")}
                   listedCategories={listedCategories}
-                  onClosePanel={() => setActiveKpi(null)}
                   onOpenCategory={setOpenCategory}
-                  onOpen={setOpenPlan}
-                  activeKpi={activeKpi}
-                  selectNonce={focusNonce}
+                  onList={(v) => setDetail({ kind: "list", ...v })}
                 />
               ) : (
                 <TimelineRiskTab
@@ -258,20 +257,22 @@ export default function RtmsApp() {
                   asOf={asOf}
                   range={filters.range}
                   onOpen={setOpenPlan}
-                  focus={riskFocus}
-                  focusNonce={focusNonce}
+                  planOpen={!!openPlan}
                 />
               )}
             </>
           ))}
 
         {data && !openCategory && (
-          <footer className="pb-6 pt-2 text-center text-[0.875rem] text-slate-500">
+          <footer className="text-center text-[0.875rem] text-slate-500">
             {plans.length} test plans in view
           </footer>
         )}
       </main>
 
+      {detail && data && !openCategory && (
+        <DetailModal view={detail} plans={plans} asOf={asOf} onOpen={setOpenPlan} onClose={closeDetail} paused={!!openPlan} />
+      )}
       <PlanDetail plan={openPlan} onClose={closePlan} />
     </div>
   );
