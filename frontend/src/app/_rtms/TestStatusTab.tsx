@@ -77,6 +77,7 @@ export default function TestStatusTab({
   listedCategories = [],
   onOpenCategory,
   onList,
+  side,
 }: {
   plans: TestPlan[];
   asOf: Date;
@@ -85,6 +86,9 @@ export default function TestStatusTab({
   listedCategories?: string[]; // shown even with no plans in view
   onOpenCategory: (c: string) => void;
   onList: (v: ListView) => void; // the plans behind a number, in a modal
+  // MP only: the ERRC actions sit beside the chart and the sign-off stage table moves down beside the
+  // category tiles, in the recommendations' place (they show as a one-line bar instead)
+  side?: React.ReactNode;
 }) {
   const byCat = plansByCategory(plans, listedCategories);
   // the overall bar sits first, beside the category-wise ones
@@ -190,7 +194,7 @@ export default function TestStatusTab({
         </Card>
 
         <div className="min-h-0 lg:col-span-5 [&>*]:h-full">
-          <StageApprovals plans={plans} onList={onList} />
+          {side ?? <StageApprovals plans={plans} onList={onList} />}
         </div>
       </div>
 
@@ -259,7 +263,7 @@ export default function TestStatusTab({
         </Card>
 
         <div className="lg:col-span-4 [&>*]:h-full">
-          <RecommendationsCard plans={plans} asOf={asOf} onFocus={onFocus} onViewAll={onViewAll} />
+          {side ? <StageApprovals plans={plans} onList={onList} /> : <RecommendationsCard plans={plans} asOf={asOf} onFocus={onFocus} onViewAll={onViewAll} />}
         </div>
       </div>
     </div>

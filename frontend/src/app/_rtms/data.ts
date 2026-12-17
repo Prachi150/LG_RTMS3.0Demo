@@ -185,6 +185,8 @@ const SHORT: Record<string, string> = {
   "Water Purifier": "WP",
   "Ceiling Fan": "CF",
 };
+// RAC, REF, WM … (the codes the charts use)
+export const shortCategory = (c: string) => SHORT[c] ?? c;
 
 // Every product line LG tests. One with no plans in the data still appears as an empty category (see RtmsApp).
 export const PRODUCT_CATEGORIES = [...Object.values(CATEGORY_CODES), "Ceiling Fan"];

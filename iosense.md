@@ -44,7 +44,28 @@ On load it reads (all `PUT`, read-only):
 | runTimeDownTime | `PUT /api/account/LGEC/runTimeDownTime` | same window body | Not used (returned 0/0) |
 | updateTestLogs | `PUT /api/account/LGEC/updateTestLogs` | — | **Write call — never used by the dashboard** |
 | devices list | `GET /api/account/devices?projection=devID,devName&getCompressData=false` | — | Not used (chamber device list) |
+| errc | `GET /api/account/LGEC/errc?categoryId={id}&skip={n}&limit=50` | — → `data[]`, `totalCount` | ERRC actions (shown when Plan Type is MP alone): eliminate / reduce / raise / create actions, one product category per call |
+| errc suggestions | `GET /api/account/LGEC/errc/suggestions?categoryId={id}&status={open\|accepted\|rejected}&skip={n}&limit=50` | — → `data[]`, `totalCount` | ERRC actions: CDR-rule suggestions, one call per status |
 | userEntity fetch | `GET /api/account/userEntity/fetch` | — | Not used (app routes/menu) |
+
+## ERRC (LGEC/errc)
+
+One record per change to a test plan's test item. Fields used: `operation` (eliminate / reduce / raise / create), `partName`, `partNumber`, `supplierName`, `testName`, `updation` (the change in words), `existingQty` → `actionDetails.sampleQuantity` (samples before → after), `actionDetails.frequency` (`{type: "custom", months[]}` or `{type: "interval", everyMonths, startMonth}`), `actionDetails.testMethod`, `actionDetails.judgementCriteria`, `symptom`, `remark`, `description`, `config` (CDR trend: `month`, `yoy`, `m1`, `trend_up`, `rule_reason`), `source` (direct / suggestion), `status` (suggestions), `appliedTo[] {planId, mpId, itemIds[]}`, `createdAt`, `updatedAt`.
+
+The calls take a product-category id (`CATEGORY_IDS` in `iosense.config.ts`):
+
+| Category | categoryId |
+|---|---|
+| Air Conditioner (AC - Air Conditioner) | `2db5f316-30e8-4fcb-9259-adcdba03cf65` |
+| Refrigerator (REF - Refrigerator) | `d8ac8fae-9afc-40e4-a33a-7674a2df0b61` |
+| Washing Machine (WashingMachine) | `ae96a52b-2452-4c1d-913b-1c24ca162adf` |
+| Microwave (MWO - Microwave) | `cd57d1a7-b86a-459f-a184-1138ca75c344` |
+| Water Purifier (W/P - Water Purifier) | `f451c173-3f02-46c9-ba01-f8e978fcfeb3` |
+| Ceiling Fan (C/F - Ceiling Fan) | `bedfe577-fa22-4e33-839a-32f48678f6ee` |
+
+From the server's category list (17 Dec 2026). Not queried: "Others" (`cba67dd0-de40-468f-8261-cf6399cc3b5f`) and the Faclon test categories "Testing Category" (`91e1b9da-774d-4bfa-b30f-3eb228d4cb9e`), "Testing Category 2" (`73b71ec6-f6b9-42e9-8094-e03d666804a7`) and "Testing Category 3" (`5fcd472c-c5ba-4eef-9fa0-c0ebf911893f`). Live mode also queries any other id seen on a test run log.
+
+Snapshot: save the calls (URL line + response, no headers needed) in a git-ignored `*.txt` in the repo root; `scripts/build-snapshot.mjs` writes `frontend/src/app/_rtms/errc.snapshot.json`. The 17 Dec 2026 export (`errc.txt`) holds Washing Machine only: 5 actions, 1 accepted suggestion, no open or rejected ones.
 
 ## Tables and columns read by the dashboard
 

@@ -10,6 +10,9 @@ import TimelineRiskTab, { RiskFocus } from "./TimelineRiskTab";
 import CategoryDashboard from "./CategoryDashboard";
 import PlanDetail from "./PlanDetail";
 import DetailModal, { DetailView } from "./DetailModal";
+import { ErrcPanel } from "./ErrcSection";
+import InsightsBar from "./InsightsBar";
+import { buildErrc, ErrcData, mpOnly } from "./errc";
 import { useFitToScreen } from "./useFitToScreen";
 import {
   applyFilters,
@@ -29,22 +32,25 @@ import { AuthRequiredError, fetchTables } from "./source";
 import { clearToken, signInWithSso, takeSsoFromUrl } from "./auth";
 import { IOSENSE } from "./iosense.config";
 import SignIn from "./SignIn";
+import { clearCategoryView, loadMainView, saveMainView } from "./viewState";
 
 type Load =
   | { status: "loading" }
   | { status: "signin"; message?: string }
   | { status: "error"; message: string }
-  | { status: "ready"; data: Dataset };
+  | { status: "ready"; data: Dataset; errc: ErrcData };
 
 const inPickedCategories = (p: TestPlan, f: Filters) => !f.category.length || f.category.includes(p.category);
 
 export default function RtmsApp() {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState<Tab>("status");
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  // a reload of the tab comes back to the same page and filters (see viewState.ts)
+  const [saved] = useState(loadMainView);
+  const [tab, setTab] = useState<Tab>(saved?.tab ?? "status");
+  const [filters, setFilters] = useState<Filters>(saved?.filters ?? DEFAULT_FILTERS);
   const [detail, setDetail] = useState<DetailView | null>(null);
-  const [openCategory, setOpenCategory] = useState<string | null>(null);
+  const [openCategory, setOpenCategory] = useState<string | null>(saved?.category ?? null);
   const [openPlan, setOpenPlan] = useState<TestPlan | null>(null);
 
   useEffect(() => {
@@ -61,8 +67,26 @@ export default function RtmsApp() {
             return;
           }
         }
-        const data = buildDataset(await fetchTables());
-        if (live) setLoad({ status: "ready", data });
+        const set = await fetchTables();
+        const data = buildDataset(set);
+        const errc = buildErrc(set.errc, set.logs);
+        if (!live) return;
+        setLoad({ status: "ready", data, errc });
+        // a kept view may name a supplier, stage or category the data no longer has: drop those picks
+        // rather than let them filter everything out of sight
+        const categories = new Set([...data.plans.map((p) => p.category), ...PRODUCT_CATEGORIES]);
+        const suppliers = new Set(data.plans.map((p) => p.supplier));
+        const stages = new Set(stageOptions(data.plans, data.knownStages).map((o) => o.value));
+        setFilters((f) => {
+          const next = {
+            ...f,
+            category: f.category.filter((c) => categories.has(c)),
+            supplier: f.supplier.filter((s) => suppliers.has(s)),
+            stage: f.stage.filter((s) => stages.has(s)),
+          };
+          return JSON.stringify(next) === JSON.stringify(f) ? f : next;
+        });
+        setOpenCategory((c) => (c && categories.has(c) ? c : null));
       } catch (e) {
         if (!live) return;
         if (e instanceof AuthRequiredError) {
@@ -76,7 +100,21 @@ export default function RtmsApp() {
     };
   }, [attempt]);
 
+  useEffect(() => saveMainView({ filters, tab, category: openCategory }), [filters, tab, openCategory]);
+  // moving to another page starts its category view fresh from the overview's filters
+  const goCategory = useCallback(
+    (c: string | null) => {
+      if (c !== openCategory) clearCategoryView();
+      setOpenCategory(c);
+    },
+    [openCategory]
+  );
+
   const data = load.status === "ready" ? load.data : null;
+  const errc = load.status === "ready" ? load.errc : null;
+  // MP alone picked: the ERRC actions go beside the chart, the sign-off stage table moves down to the
+  // recommendations' slot, and the recommendations show as a one-line bar
+  const showErrc = !!errc && tab === "status" && mpOnly(filters.planType);
   const all = useMemo(() => data?.plans ?? [], [data]);
   const asOf = useMemo(() => data?.asOf ?? new Date(0), [data]);
   const known = useMemo(() => knownStageSet(data?.knownStages ?? { plan: [], report: [] }), [data]);
@@ -126,10 +164,10 @@ export default function RtmsApp() {
           tab={tab}
           category={openCategory}
           onTab={(t) => {
-            setOpenCategory(null);
+            goCategory(null);
             setTab(t);
           }}
-          onCategory={setOpenCategory}
+          onCategory={goCategory}
           onRefresh={data.source === "live" ? reload : undefined}
         />
       )}
@@ -189,8 +227,10 @@ export default function RtmsApp() {
               category={openCategory}
               supplier={filters.supplier}
               planType={filters.planType}
+              errc={errc}
+              source={data.source}
               range={filters.range}
-              onBack={() => setOpenCategory(null)}
+              onBack={() => goCategory(null)}
               onOpen={setOpenPlan}
               planOpen={!!openPlan}
             />
@@ -213,6 +253,8 @@ export default function RtmsApp() {
                 onRefresh={data.source === "live" ? reload : undefined}
                     />
 
+              {showErrc && <InsightsBar plans={plans} asOf={asOf} onFocus={focusRisk} />}
+
               <KpiCards kpis={kpis} active={detail?.kind === "kpi" ? detail.kpi : null} onSelect={onSelectKpi} />
 
               {tab === "status" ? (
@@ -222,8 +264,21 @@ export default function RtmsApp() {
                   onFocus={focusRisk}
                   onViewAll={() => setTab("timeline")}
                   listedCategories={listedCategories}
-                  onOpenCategory={setOpenCategory}
+                  onOpenCategory={goCategory}
                   onList={(v) => setDetail({ kind: "list", ...v })}
+                  side={
+                    showErrc && errc ? (
+                      <ErrcPanel
+                        errc={errc}
+                        categories={filters.category}
+                        suppliers={filters.supplier}
+                        plans={all}
+                        source={data.source}
+                        onOpenPlan={setOpenPlan}
+                        planOpen={!!openPlan}
+                      />
+                    ) : undefined
+                  }
                 />
               ) : (
                 <TimelineRiskTab

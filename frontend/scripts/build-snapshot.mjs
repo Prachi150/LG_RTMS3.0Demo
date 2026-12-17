@@ -4,6 +4,9 @@
 // Output rows use the getRows3 row shape ({ devID, data: { D0.. }, createdAt }) so the
 // dashboard reads snapshot and live data the same way. Auth headers are never copied.
 //
+// ERRC calls (LGEC/errc and LGEC/errc/suggestions, one category per call) go to errc.snapshot.json next to
+// the main snapshot; a dump may hold just the URL line and the response.
+//
 // Usage: node scripts/build-snapshot.mjs [exportDir=..] [out=src/app/_rtms/snapshot.json]
 
 import fs from "node:fs";
@@ -70,11 +73,13 @@ function firstJson(text) {
 const columnNames = {}; // table -> { "Column Name": "Dn" }
 const apiRows = Object.fromEntries(TABLES.map((t) => [t, []]));
 const testLogs = new Map(); // _id -> test run log (Non_Chamber_Tests)
+const errc = { fetchedAt: 0, categoryIds: new Set(), actions: new Map(), suggestions: new Map() };
 
 for (const f of txtFiles) {
   const text = fs.readFileSync(path.join(exportDir, f), "utf8");
   for (const chunk of text.split("curl --url").slice(1)) {
     const head = decodeCmdCurl(chunk.slice(0, chunk.indexOf("HTTP/1.1")));
+    const url = decodeCmdCurl(chunk.slice(0, chunk.indexOf("\n"))).trim().replace(/^['"]|['"\s\\]+$/g, "");
     let body;
     try {
       body = firstJson(chunk);
@@ -90,6 +95,13 @@ for (const f of txtFiles) {
           if (s.sensorName && s.sensorName !== ".") columnNames[dev.devID][s.sensorName.trim()] = s.sensorId;
         }
       }
+    }
+    if (/\/LGEC\/errc(\/suggestions)?\?/.test(url) && Array.isArray(body?.data)) {
+      const q = new URL(url).searchParams;
+      if (q.get("categoryId")) errc.categoryIds.add(q.get("categoryId"));
+      const into = url.includes("/errc/suggestions") ? errc.suggestions : errc.actions;
+      for (const r of body.data) into.set(r._id, r);
+      errc.fetchedAt = Math.max(errc.fetchedAt, fs.statSync(path.join(exportDir, f)).mtimeMs);
     }
     if (head.includes("/LGEC/testLogs/") && Array.isArray(body?.data?.data)) {
       for (const r of body.data.data) testLogs.set(r._id, r);
@@ -180,4 +192,16 @@ const logs = [...testLogs.values()];
 console.log(`test run logs: ${logs.length}`);
 
 fs.writeFileSync(outFile, JSON.stringify({ exportedAt, tables, logs }) + "\n");
+
+if (errc.categoryIds.size) {
+  const errcFile = path.join(path.dirname(outFile), "errc.snapshot.json");
+  const out = {
+    fetchedAt: Math.round(errc.fetchedAt),
+    categoryIds: [...errc.categoryIds],
+    actions: [...errc.actions.values()],
+    suggestions: [...errc.suggestions.values()],
+  };
+  fs.writeFileSync(errcFile, JSON.stringify(out) + "\n");
+  console.log(`ERRC: ${out.actions.length} actions, ${out.suggestions.length} suggestions, ${out.categoryIds.length} categories -> ${path.relative(process.cwd(), errcFile)}`);
+}
 console.log(`wrote ${path.relative(process.cwd(), outFile)} (exported ${new Date(exportedAt).toISOString()})`);

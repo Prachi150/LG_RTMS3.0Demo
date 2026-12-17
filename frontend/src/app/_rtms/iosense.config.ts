@@ -17,6 +17,28 @@ export const ENDPOINTS = {
   retrieveSsoToken: (ssoToken: string) => `/api/retrieve-sso-token/${encodeURIComponent(ssoToken)}`,
   getRows: "/api/account/table/getRows3", // PUT {devID, limit, page, rawData, exactMatch}
   testLogs: (page: number, limit: number) => `/api/account/LGEC/testLogs/${page}/${limit}`, // PUT {startTime, endTime, devID, search}
+  // GET → {success, data: ErrcRow[], totalCount}; one product category per call
+  errc: (categoryId: string, skip: number, limit: number) =>
+    `/api/account/LGEC/errc?categoryId=${encodeURIComponent(categoryId)}&skip=${skip}&limit=${limit}`,
+  errcSuggestions: (categoryId: string, status: ErrcSuggestionStatus, skip: number, limit: number) =>
+    `/api/account/LGEC/errc/suggestions?categoryId=${encodeURIComponent(categoryId)}&status=${status}&skip=${skip}&limit=${limit}`,
+};
+
+// ERRC suggestion states the server filters on (one call each)
+export const ERRC_SUGGESTION_STATUSES = ["open", "accepted", "rejected"] as const;
+export type ErrcSuggestionStatus = (typeof ERRC_SUGGESTION_STATUSES)[number];
+
+// IOsense product-category ids (the categoryId on test run logs and ERRC records), from the server's category
+// list. Live mode also picks up any other id it sees on a test run log. Left out on purpose: "Others"
+// (cba67dd0-…) and the Faclon test categories "Testing Category" (91e1b9da-…), "Testing Category 2"
+// (73b71ec6-…) and "Testing Category 3" (5fcd472c-…).
+export const CATEGORY_IDS: Record<string, string> = {
+  "2db5f316-30e8-4fcb-9259-adcdba03cf65": "Air Conditioner",
+  "d8ac8fae-9afc-40e4-a33a-7674a2df0b61": "Refrigerator",
+  "ae96a52b-2452-4c1d-913b-1c24ca162adf": "Washing Machine",
+  "cd57d1a7-b86a-459f-a184-1138ca75c344": "Microwave",
+  "f451c173-3f02-46c9-ba01-f8e978fcfeb3": "Water Purifier",
+  "bedfe577-fa22-4e33-839a-32f48678f6ee": "Ceiling Fan",
 };
 
 export const DEVICES = {

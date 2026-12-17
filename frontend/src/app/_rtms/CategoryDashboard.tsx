@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ListChecks, RotateCcw } from "lucide-react";
 import {
   TestPlan,
@@ -26,6 +26,9 @@ import { TAB_ITEMS, Tab } from "./TopBar";
 import { FilterSelect, Segmented } from "./controls";
 import DateRangePicker from "./DateRangePicker";
 import CategoryIcon from "./CategoryIcon";
+import ErrcSection from "./ErrcSection";
+import { ErrcData, mpOnly } from "./errc";
+import { loadCategoryView, saveCategoryView } from "./viewState";
 
 // every row (and every blank one) the same height, so a page of plans is always the same height
 const ROW_H = "h-[2.75rem]";
@@ -41,6 +44,8 @@ export default function CategoryDashboard({
   onBack,
   onOpen,
   planOpen = false,
+  errc,
+  source,
 }: {
   allPlans: TestPlan[];
   asOf: Date;
@@ -52,15 +57,29 @@ export default function CategoryDashboard({
   onBack: () => void;
   onOpen: (p: TestPlan) => void;
   planOpen?: boolean; // the plan drawer is open over the modal
+  errc: ErrcData | null;
+  source: "snapshot" | "live";
 }) {
-  const [tab, setTab] = useState<Tab>("status");
+  // after a reload this page comes back with its own filters (see viewState.ts); otherwise it starts from the overview's
+  const [saved] = useState(() => {
+    const v = loadCategoryView(category);
+    if (!v) return null;
+    const inCat = allPlans.filter((p) => p.category === category);
+    const stages = new Set(stageOptions(inCat, knownStages).map((o) => o.value));
+    return { ...v, supplier: v.supplier.filter((s) => inCat.some((p) => p.supplier === s)), stage: v.stage.filter((s) => stages.has(s)) };
+  });
+  const [tab, setTab] = useState<Tab>(saved?.tab ?? "status");
   const [detail, setDetail] = useState<DetailView | null>(null);
 
   // category is locked; the manager can filter within it (seeded from the overview)
-  const [supplierF, setSupplierF] = useState<Filters["supplier"]>(supplier);
-  const [planTypeF, setPlanTypeF] = useState<Filters["planType"]>(planType);
-  const [stageF, setStageF] = useState<Filters["stage"]>([]);
-  const [range, setRange] = useState<DateRange>(initialRange);
+  const [supplierF, setSupplierF] = useState<Filters["supplier"]>(saved?.supplier ?? supplier);
+  const [planTypeF, setPlanTypeF] = useState<Filters["planType"]>(saved?.planType ?? planType);
+  const [stageF, setStageF] = useState<Filters["stage"]>(saved?.stage ?? []);
+  const [range, setRange] = useState<DateRange>(saved?.range ?? initialRange);
+  useEffect(
+    () => saveCategoryView({ category, tab, planType: planTypeF, supplier: supplierF, stage: stageF, range }),
+    [category, tab, planTypeF, supplierF, stageF, range]
+  );
 
   const inCategory = useMemo(() => allPlans.filter((p) => p.category === category), [allPlans, category]);
   const known = useMemo(() => knownStageSet(knownStages), [knownStages]);
@@ -71,7 +90,9 @@ export default function CategoryDashboard({
       ),
     [inCategory, category, planTypeF, supplierF, stageF, range, asOf, known]
   );
-  const table = usePaged(plans, 10);
+  // with MP alone picked the ERRC actions sit under the plans, so the plan table gives up a few rows to keep one screen
+  const showErrc = !!errc && mpOnly(planTypeF);
+  const table = usePaged(plans, showErrc ? 6 : 10);
 
   const kpis = computeKpis(plans, asOf);
   const filtersActive = planTypeF.join() !== DEFAULT_PLAN_TYPES.join() || supplierF.length > 0 || stageF.length > 0 || range.preset !== DEFAULT_FILTERS.range.preset;
@@ -222,6 +243,19 @@ export default function CategoryDashboard({
             </div>
             <Pager {...table} noun="plans" keepSpace />
           </Card>
+          {showErrc && (
+            <div className="mt-4">
+              <ErrcSection
+                errc={errc!}
+                categories={[category]}
+                suppliers={supplierF}
+                plans={allPlans}
+                source={source}
+                onOpenPlan={onOpen}
+                planOpen={planOpen}
+              />
+            </div>
+          )}
         </div>
       )}
 
